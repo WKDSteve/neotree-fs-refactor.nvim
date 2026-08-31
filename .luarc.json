@@ -11,10 +11,5 @@
   "workspace.library": [
     "${3rd}/luv/library",
     "$VIMRUNTIME/lua"
-  ],
-  "workspace.ignoreDir": [
-    ".git",
-    "doc",
-    "docs"
   ]
 }
