@@ -6,9 +6,11 @@
 
 local M = {}
 
----@alias LogLevel "debug"|"info"|"warn"|"error"
+--- Namespaced like the repo's other types: a bare `LogLevel` collides with
+--- the alias lib.nvim's notify module publishes, which is a different thing.
+---@alias Neotree.FSRefactor.LogLevel "debug"|"info"|"warn"|"error"
 
----@type table<LogLevel, integer>
+---@type table<Neotree.FSRefactor.LogLevel, integer>
 local LOG_LEVELS = {
   debug = 0,
   info = 1,
@@ -16,14 +18,14 @@ local LOG_LEVELS = {
   error = 3,
 }
 
----@type LogLevel
+---@type Neotree.FSRefactor.LogLevel
 M.current_level = "info"
 
 ---@type integer
 M._current_level_num = LOG_LEVELS.info
 
 --- Setup logger with specific log level
----@param level LogLevel The minimum log level to display
+---@param level Neotree.FSRefactor.LogLevel The minimum log level to display
 ---@return nil
 function M.setup(level)
   if not LOG_LEVELS[level] then
@@ -38,7 +40,7 @@ function M.setup(level)
 end
 
 --- Internal logging function
----@param level LogLevel Log level
+---@param level Neotree.FSRefactor.LogLevel Log level
 ---@param msg string Log message
 ---@param notify_level integer vim.log.levels constant
 ---@return nil
@@ -78,7 +80,7 @@ function M.error(msg)
 end
 
 --- Log with custom format (for structured output)
----@param level LogLevel Log level
+---@param level Neotree.FSRefactor.LogLevel Log level
 ---@param format string Format string
 ---@param ... any Format arguments
 ---@return nil
