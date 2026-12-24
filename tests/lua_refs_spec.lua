@@ -50,6 +50,18 @@ describe("lua references", function()
     assert.equals('require("z.b-c.d")', after('require("a.b-c.d")', "lua/a", "lua/z", { ["lua/a/b-c/d.lua"] = "" }))
   end)
 
+  it("to a submodule stay when only the file beside the directory is renamed", function()
+    local files = { ["lua/foo/sub.lua"] = "" }
+    local line = 'require("foo"); require("foo.sub")'
+    assert.equals('require("bar"); require("foo.sub")', after(line, "lua/foo.lua", "lua/bar.lua", files))
+  end)
+
+  it("to the file stay when only the directory beside it is renamed", function()
+    local files = { ["lua/foo/sub.lua"] = "", ["lua/foo.lua"] = "" }
+    local line = 'require("foo"); require("foo.sub")'
+    assert.equals('require("foo"); require("bar.sub")', after(line, "lua/foo", "lua/bar", files))
+  end)
+
   it("are left alone when they name another module", function()
     for _, line in ipairs({
       'require("a.bc")',
