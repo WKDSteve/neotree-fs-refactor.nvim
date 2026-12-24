@@ -3,7 +3,7 @@
 
 local M = {}
 
-local notify, levels = vim.notify, vim.log.levels
+local levels = vim.log.levels
 
 -- Constant prefix for all notifications
 local PREFIX = "[neotree-fs-refactor] "
@@ -23,7 +23,8 @@ function M.notify(msg, level, opts)
   opts = opts or {}
 
   -- Prepend prefix exactly once
-  notify(PREFIX .. msg, level, opts)
+  -- Looked up per call: nvim-notify and friends replace vim.notify at any time, often after this module loaded
+  vim.notify(PREFIX .. msg, level, opts)
 end
 
 ---Shorthand helpers for common log levels
