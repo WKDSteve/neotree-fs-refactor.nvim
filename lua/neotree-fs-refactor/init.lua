@@ -24,6 +24,12 @@ function M.setup(opts)
   M.config = config.setup(opts)
 
   if not M.config.enabled then
+    -- An earlier setup() may have had it enabled
+    local handlers = package.loaded["neotree-fs-refactor.core.event_handlers"]
+    if handlers then
+      handlers.unsubscribe()
+      handlers.cleanup()
+    end
     return
   end
 

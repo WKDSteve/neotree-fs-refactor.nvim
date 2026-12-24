@@ -17,6 +17,10 @@ local M = {}
 ---@type Neotree.FSRefactor.Config|nil
 local config = nil
 
+---What setup() subscribed, to take it back
+---@type table[]
+local subscriptions = {}
+
 ---@type table<string, uv.uv_timer_t>
 local debounce_timers = {}
 
@@ -138,6 +142,7 @@ end
 ---@param user_config Neotree.FSRefactor.Config Plugin configuration
 ---@return nil
 function M.setup(user_config)
+	M.unsubscribe()
 	config = user_config
 
 	-- Try to get neo-tree events module
@@ -172,9 +177,22 @@ function M.setup(user_config)
 	-- Register handlers with neo-tree
 	for _, handler_config in ipairs(event_handlers) do
 		events.subscribe(handler_config)
+		subscriptions[#subscriptions + 1] = handler_config
 	end
 
 	notify.debug("Event handlers registered")
+end
+
+---Take back what an earlier setup() subscribed
+---@return nil
+function M.unsubscribe()
+	local ok, events = pcall(require, "neo-tree.events")
+	for _, handler_config in ipairs(subscriptions) do
+		if ok then
+			events.unsubscribe(handler_config)
+		end
+	end
+	subscriptions = {}
 end
 
 ---Cleanup function to stop all timers
