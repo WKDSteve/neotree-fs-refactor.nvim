@@ -13,6 +13,10 @@ local str_fmt = string.format
 local fnamemodify = fn.fnamemodify
 local notify = require("neotree-fs-refactor.utils.notify")
 
+---Stands for the new name when there is none: the path was deleted, and only
+---the question whether a line refers to it is left. No line contains it.
+local GONE = "\1"
+
 ---Whether a rename is one of a directory. It has usually happened already, so
 ---the new path is asked first; a deleted path has only its name left.
 ---@param old_path string
@@ -28,11 +32,11 @@ end
 
 ---How a rename changes the names of Lua modules
 ---@param old_path string
----@param new_path string
+---@param new_path string|nil nil: deleted
 ---@return (fun(name: string): string|nil)|nil rename New name of a required (dotted) one, nil when it is not affected
 local function lua_module_rename(old_path, new_path)
 	local old_module = path_utils.file_to_module(old_path)
-	local new_module = path_utils.file_to_module(new_path)
+	local new_module = new_path and path_utils.file_to_module(new_path) or not new_path and GONE
 	if not old_module or not new_module then
 		return nil
 	end
@@ -45,7 +49,7 @@ local function lua_module_rename(old_path, new_path)
 	-- lua/foo/init.lua is "foo" (or, rarely written, "foo.init"), again unless
 	-- there is a lua/foo.lua.
 	local function package_of(module, path)
-		local package = module:match("^(.+)%.init$")
+		local package = path and module:match("^(.+)%.init$")
 		return package and not uv.fs_stat(path_utils.parent(path) .. ".lua") and package or nil
 	end
 	local old_package = not directory and package_of(old_module, old_path) or nil
@@ -117,7 +121,7 @@ local function get_patterns_for_filetype(filetype, ref_file)
 			replacer = function(line, old_path, new_path)
 				local ref_dir = path_utils.parent(ref_file)
 				local old_rel = path_utils.to_relative_import(old_path, ref_dir)
-				local new_rel = path_utils.to_relative_import(new_path, ref_dir)
+				local new_rel = new_path and path_utils.to_relative_import(new_path, ref_dir) or GONE
 
 				if old_rel == "" or new_rel == "" then
 					return line
@@ -142,7 +146,7 @@ local function get_patterns_for_filetype(filetype, ref_file)
 		table.insert(patterns, {
 			replacer = function(line, old_path, new_path)
 				local old_module = path_utils.path_to_python_module(old_path)
-				local new_module = path_utils.path_to_python_module(new_path)
+				local new_module = new_path and path_utils.path_to_python_module(new_path) or not new_path and GONE
 
 				if not old_module or not new_module or old_module == "" or new_module == "" then
 					return line
@@ -175,7 +179,7 @@ end
 ---Replace path references in a single line
 ---@param line string Line content
 ---@param old_path string Path to replace
----@param new_path string Replacement path
+---@param new_path string|nil Replacement path, nil when the old one was deleted
 ---@param filetype string File type for context
 ---@param ref_file string Absolute path of the file being patched
 ---@return string modified_line Line with replacements applied
@@ -195,7 +199,9 @@ local function replace_path_in_line(line, old_path, new_path, filetype, ref_file
     if result ~= modified then
       modified = result
       -- Log for debugging
-      notify.debug(string.format("[DEBUG] Replaced in line:\n  Old: %s\n  New: %s", line, modified))
+      if new_path then
+        notify.debug(string.format("[DEBUG] Replaced in line:\n  Old: %s\n  New: %s", line, modified))
+      end
     end
   end
 
@@ -337,6 +343,22 @@ local function update_file_on_disk(file_path, old_path, new_path, config)
 	return changed
 end
 
+---Whether a file on disk refers to a path
+---@param file_path string Path to file
+---@param target_path string
+---@param config Neotree.FSRefactor.Config Configuration
+---@return boolean
+local function refers_to(file_path, target_path, config)
+	local ft = path_utils.get_filetype_from_extension(file_path)
+	local content = config.file_types[ft] and read_bytes(file_path)
+	for _, line in ipairs(content and vim.split(content, "\n", { plain = true }) or {}) do
+		if replace_path_in_line(line, target_path, nil, ft, file_path) ~= line then
+			return true
+		end
+	end
+	return false
+end
+
 ---Update references when a file is renamed
 ---@param old_path string Original file path
 ---@param new_path string New file path
@@ -431,14 +453,20 @@ function M.delete_references(deleted_path, config)
 
 	-- Find all references to deleted file
 	local cwd = fn.getcwd()
-	local files = scanner.find_files_with_references(cwd, deleted_path, config)
+	local files = vim.tbl_filter(function(file_path)
+		return refers_to(file_path, deleted_path, config)
+	end, scanner.find_files_with_references(cwd, deleted_path, config))
 
 	if #files > 0 then
+		local names = vim.tbl_map(function(file_path)
+			return "  " .. fnamemodify(file_path, ":~:.")
+		end, files)
 		notify.warn(
 			str_fmt(
-				"[neotree-fs-refactor] Warning: %d file(s) still reference deleted file: %s",
+				"[neotree-fs-refactor] Warning: %d file(s) still reference deleted file: %s\n%s",
 				#files,
-				fnamemodify(deleted_path, ":~:.")
+				fnamemodify(deleted_path, ":~:."),
+				table.concat(names, "\n")
 			)
 		)
 	end
