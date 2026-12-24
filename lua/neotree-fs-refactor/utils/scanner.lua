@@ -12,16 +12,28 @@ local M = {}
 local logger = require("neotree-fs-refactor.utils.logger")
 local path_util = require("neotree-fs-refactor.utils.path")
 
---- Default directory names to always skip during a scan
----@type table<string, boolean>
+--- Directories that are always skipped, whatever `ignore_patterns` says. The
+--- value is the depth: nothing below a .git or a node_modules is the user's own
+--- code, but lua/foo/build/ may well be. Only the one in the project root is
+--- taken for the output of a build.
+---@type table<string, "anywhere"|"root">
 local SKIP_DIRS = {
-  [".git"] = true,
-  node_modules = true,
-  dist = true,
-  build = true,
+  [".git"] = "anywhere",
+  node_modules = "anywhere",
+  dist = "root",
+  build = "root",
 }
 
---- Whether `ignore_patterns` covers a path. Read like a .gitignore: a pattern
+---@param name string Name of a directory
+---@param in_root boolean Whether it lies directly in the project root
+---@return boolean
+local function is_skipped_dir(name, in_root)
+  local where = SKIP_DIRS[name]
+  return where == "anywhere" or (where == "root" and in_root)
+end
+
+--- Whether a path is left alone: it lies in a directory that is always skipped,
+--- or `ignore_patterns` covers it. The patterns are read like a .gitignore: one
 --- without a slash holds for a name at any depth, one with a slash starts at
 --- the project root, and what lies below an ignored directory is ignored.
 ---@param root string Project root
@@ -31,9 +43,12 @@ local SKIP_DIRS = {
 function M.is_ignored(root, path, config)
   local patterns = config and config.ignore_patterns or {}
   root, path = path_util.normalize(root), path_util.normalize(path)
-  if #patterns == 0 or not vim.startswith(path, root .. "/") then return false end
+  if not vim.startswith(path, root .. "/") then return false end
 
   local names = vim.split(path:sub(#root + 2), "/", { plain = true })
+  for i = 1, #names - 1 do
+    if is_skipped_dir(names[i], i == 1) then return true end
+  end
   for _, pattern in ipairs(patterns) do
     local glob = pattern:gsub("/+$", "")
     local anchored = glob:find("/", 1, true) ~= nil
@@ -109,10 +124,10 @@ local function scan_with_rg(root, needles, exts, max_file_size)
     cmd[#cmd + 1] = "-g"
     cmd[#cmd + 1] = "*." .. ext
   end
-  for dir in pairs(SKIP_DIRS) do
+  for dir, where in pairs(SKIP_DIRS) do
     cmd[#cmd + 1] = "-g"
-    -- Without a slash: at any depth, as in the walk below ("dir/*" is only the one in the root)
-    cmd[#cmd + 1] = "!" .. dir
+    -- A leading slash: only the one in the root
+    cmd[#cmd + 1] = (where == "root" and "!/" or "!") .. dir
   end
   for _, needle in ipairs(needles) do
     cmd[#cmd + 1] = "-e"
@@ -123,7 +138,8 @@ local function scan_with_rg(root, needles, exts, max_file_size)
 
   -- Argv form (no shell in between): nothing to quote/escape, and no
   -- dependency on &shell being cmd.exe-compatible.
-  local result = vim.system(cmd, { text = true }):wait()
+  -- cwd: ripgrep takes the root of a pattern from there, not from its argument.
+  local result = vim.system(cmd, { text = true, cwd = root }):wait()
   if result.code > 1 then
     -- rg: 0 = matches, 1 = no matches, 2 = error. That includes a single
     -- directory it may not enter; what it found elsewhere still counts.
@@ -174,7 +190,7 @@ local function scan_with_lua_walk(root, needles, exts, max_file_size)
         kind = (vim.uv.fs_lstat(full) or {}).type
       end
       if kind == "directory" then
-        if not SKIP_DIRS[name] and not name:match("^%.") then
+        if not is_skipped_dir(name, dir == root) and not name:match("^%.") then
           walk(full)
         end
       elseif kind == "file" then

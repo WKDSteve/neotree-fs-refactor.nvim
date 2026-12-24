@@ -76,6 +76,53 @@ describe("project scan", function()
     end)
   end)
 
+  it("takes only a build or dist in the project root for build output", function()
+    each_scanner(function(scanner)
+      for _, name in ipairs({ "build", "dist" }) do
+        local dir = F.project({
+          ["lua/a/b.lua"] = "",
+          [name .. "/x.lua"] = REF,
+          ["lua/a/" .. name .. "/x.lua"] = REF,
+          ["pkg/node_modules/q/" .. name .. "/x.lua"] = REF,
+        })
+        F.rename("lua/a/b.lua", "lua/a/c.lua")
+        assert.equals(REF, F.read(dir .. "/" .. name .. "/x.lua"), scanner .. " " .. name)
+        assert.equals(NEW, F.read(dir .. "/lua/a/" .. name .. "/x.lua"), scanner .. " " .. name)
+        assert.equals(REF, F.read(dir .. "/pkg/node_modules/q/" .. name .. "/x.lua"), scanner .. " " .. name)
+      end
+    end)
+  end)
+
+  it("counts that from the project, not from a later working directory", function()
+    each_scanner(function(scanner)
+      local dir = F.project({ ["lua/a/b.lua"] = "", ["build/x.lua"] = REF, ["lua/build/x.lua"] = REF })
+      assert(vim.uv.fs_rename(dir .. "/lua/a/b.lua", dir .. "/lua/a/c.lua"))
+      vim.fn.chdir(dir .. "/lua")
+      local config = require("neotree-fs-refactor.config").setup({ ignore_patterns = {} })
+      local refactor = require("neotree-fs-refactor.core.refactor")
+      refactor.rename_references(dir .. "/lua/a/b.lua", dir .. "/lua/a/c.lua", config, dir)
+      assert.equals(REF, F.read(dir .. "/build/x.lua"), scanner)
+      assert.equals(NEW, F.read(dir .. "/lua/build/x.lua"), scanner)
+    end)
+  end)
+
+  it("has the same rule for open buffers", function()
+    local paths = { ["build/x.lua"] = REF, ["lua/a/build/x.lua"] = NEW, ["pkg/node_modules/q/x.lua"] = REF }
+    local files = { ["lua/a/b.lua"] = "" }
+    for path in pairs(paths) do
+      files[path] = REF
+    end
+    local dir = F.project(files)
+    local bufs = {}
+    for path in pairs(paths) do
+      bufs[path] = F.open(dir .. "/" .. path)
+    end
+    F.rename("lua/a/b.lua", "lua/a/c.lua", { ignore_patterns = {} })
+    for path, expected in pairs(paths) do
+      assert.equals(expected, F.text(bufs[path]) .. "\n", path)
+    end
+  end)
+
   it("skips files larger than max_file_size", function()
     each_scanner(function(scanner)
       local big = REF .. ("-- x\n"):rep(100)
