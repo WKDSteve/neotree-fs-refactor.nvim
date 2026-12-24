@@ -159,17 +159,23 @@ local function scan_with_lua_walk(root, needles, exts, max_file_size)
     return false
   end
 
+  -- Symbolic links are not followed, as ripgrep does it: one can lead out of
+  -- the project, or back into it without an end.
   local function walk(dir)
-    local ok, entries = pcall(vim.fn.readdir, dir)
-    if not ok or not entries then return end
+    local handle = vim.uv.fs_scandir(dir)
+    while handle do
+      local name, kind = vim.uv.fs_scandir_next(handle)
+      if not name then return end
 
-    for _, name in ipairs(entries) do
       local full = path_util.join(dir, name)
-      if vim.fn.isdirectory(full) == 1 then
+      if not kind or kind == "unknown" then
+        kind = (vim.uv.fs_lstat(full) or {}).type
+      end
+      if kind == "directory" then
         if not SKIP_DIRS[name] and not name:match("^%.") then
           walk(full)
         end
-      else
+      elseif kind == "file" then
         local ext = name:match("%.([%w]+)$")
         if ext and ext_set[ext] then
           local stat = vim.uv.fs_stat(full)
