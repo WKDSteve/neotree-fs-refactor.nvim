@@ -208,22 +208,49 @@ local function replace_path_in_line(line, old_path, new_path, filetype, ref_file
   return modified
 end
 
+---One spelling for the file a path leads to, to compare a buffer with a file
+---@param path string
+---@return string
+local function file_key(path)
+	return vim.fs.normalize(uv.fs_realpath(path) or path)
+end
+
+---Whether a buffer shows a file: no scratch or preview buffer, and not a
+---version of a file from somewhere else (gitsigns://, fugitive://, ...)
+---@param bufnr integer
+---@return boolean
+local function is_file_buffer(bufnr)
+	local name = api.nvim_buf_get_name(bufnr)
+	return name ~= ""
+		and not name:match("^%a[%w+.-]+://")
+		and api.nvim_get_option_value("buftype", { buf = bufnr }) == ""
+end
+
 ---Update all loaded buffers containing references
 ---@param old_path string Original path
 ---@param new_path string New path
 ---@param config Neotree.FSRefactor.Config Configuration
----@return table stats Statistics {count: number, lines: number}
+---@return table stats Statistics {count: number, lines: number}, and `seen`: file_key of every buffer looked at
 local function update_buffers(old_path, new_path, config)
-	local stats = { count = 0, lines = 0 }
+	local stats = { count = 0, lines = 0, seen = {} }
 	local cwd = fn.getcwd()
 
 	for _, bufnr in ipairs(api.nvim_list_bufs()) do
-		if api.nvim_buf_is_loaded(bufnr) and api.nvim_get_option_value("modifiable", { buf = bufnr }) then
+		if
+			api.nvim_buf_is_loaded(bufnr)
+			and is_file_buffer(bufnr)
+			and api.nvim_get_option_value("modifiable", { buf = bufnr })
+		then
 			local buf_path = api.nvim_buf_get_name(bufnr)
 			local ft = api.nvim_get_option_value("filetype", { buf = bufnr })
+			if ft == "" then
+				-- Loaded without filetype detection, by bufload() for example
+				ft = path_utils.get_filetype_from_extension(buf_path)
+			end
+			stats.seen[file_key(buf_path)] = true
 
 			-- Skip if filetype not in config
-			if config.file_types[ft] and buf_path ~= "" and not scanner.is_ignored(cwd, buf_path, config) then
+			if config.file_types[ft] and not scanner.is_ignored(cwd, buf_path, config) then
 				local lines = api.nvim_buf_get_lines(bufnr, 0, -1, false)
 				local changed_lines = {}
 				local changes_made = false
@@ -444,9 +471,10 @@ function M.rename_references(old_path, new_path, config)
 	notify.info(str_fmt("[neotree-fs-refactor] Found %d files with potential references", #files))
 
 	for _, file_path in ipairs(files) do
-		-- Skip if already open in buffer (already handled)
-		local bufnr = fn.bufnr(file_path)
-		if bufnr == -1 or not api.nvim_buf_is_loaded(bufnr) then
+		-- Skip if already open in buffer (already handled). Not fn.bufnr(): it
+		-- takes a pattern, "[x].lua" does not find itself and "x.lua" finds
+		-- "x.lua.bak".
+		if not buf_stats.seen[file_key(file_path)] then
 			local changed, err = update_file_on_disk(file_path, old_path, new_path, config)
 			if err then
 				notify.warn(str_fmt("Not updated: %s (%s)", fnamemodify(file_path, ":~:."), err))
