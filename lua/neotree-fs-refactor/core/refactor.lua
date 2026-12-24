@@ -108,20 +108,16 @@ local function get_patterns_for_filetype(filetype, ref_file)
 					return line
 				end
 
-				-- Escape special pattern characters
-				local old_escaped = old_rel:gsub("[%.%-%+%*%?%[%]%^%$%(%)%%/]", "%%%1")
-
-				-- Pattern 1: from "path" or from 'path'
-				for _, quote in ipairs({ '"', "'" }) do
-					local pattern = "from%s+" .. quote .. "(" .. old_escaped .. ")" .. quote
-					local replacement = "from " .. quote .. new_rel .. quote
-					line = line:gsub(pattern, replacement)
-
-					-- Pattern 2: import "path" or import 'path'
-					local import_pattern = "import%s+" .. quote .. "(" .. old_escaped .. ")" .. quote
-					local import_replacement = "import " .. quote .. new_rel .. quote
-					line = line:gsub(import_pattern, import_replacement)
+				-- from "path", import "path" (either quote). The path is compared, not
+				-- put into a pattern: no character of a file name is special.
+				local function rename(pre, open, spec, close)
+					if open == close and spec == old_rel then
+						return pre .. open .. new_rel .. close
+					end
+					return nil
 				end
+				line = line:gsub("(from%s+)([\"'])([^\"']*)([\"'])", rename)
+				line = line:gsub("(import%s+)([\"'])([^\"']*)([\"'])", rename)
 
 				return line
 			end,
@@ -137,23 +133,21 @@ local function get_patterns_for_filetype(filetype, ref_file)
 					return line
 				end
 
-				-- Escape special pattern characters
-				local old_escaped = old_module:gsub("[%.%-%+%*%?%[%]%^%$%(%)%%]", "%%%1")
+				-- from X import Y
+				local from_pattern = "(%f[%w_]from%s+)([%w_%.\128-\255]+)(%s+import%f[^%w_])"
+				if line:find(from_pattern) then
+					-- Y is a name inside X, not a module of its own: `import utils` in
+					-- `from foo import utils` has nothing to do with utils.py.
+					return (line:gsub(from_pattern, function(pre, name, post)
+						return name == old_module and pre .. new_module .. post or nil
+					end))
+				end
 
-				-- Pattern 1: from X import Y
-				local pattern1 = "from%s+" .. old_escaped .. "%s+import"
-				local replacement1 = "from " .. new_module .. " import"
-				line = line:gsub(pattern1, replacement1)
-
-				-- Pattern 2: import X
-				local pattern2 = "import%s+" .. old_escaped .. "([%s,])"
-				local replacement2 = "import " .. new_module .. "%1"
-				line = line:gsub(pattern2, replacement2)
-
-				-- Pattern 3: import X (at end of line)
-				local pattern3 = "import%s+" .. old_escaped .. "$"
-				local replacement3 = "import " .. new_module
-				line = line:gsub(pattern3, replacement3)
+				-- import X, import X as Y
+				line = line:gsub("(%f[%w_]import%s+)([%w_%.\128-\255]+)()", function(pre, name, after)
+					local whole = after > #line or line:match("^[%s,]", after)
+					return whole and name == old_module and pre .. new_module or nil
+				end)
 
 				return line
 			end,
