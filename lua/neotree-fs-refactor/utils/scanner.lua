@@ -76,9 +76,9 @@ local function scan_spec(target_path)
   elseif ft:match("^typescript") or ft:match("^javascript") then
     local base = path_util.filename(target_path):gsub("%.[tj]sx?$", "")
     return { base }, { "ts", "tsx", "js", "jsx" }
-  elseif ft == "" then
-    -- Likely a directory rename (no extension to detect a language from) —
-    -- by the time this runs, target_path itself has usually already been
+  elseif not path_util.filename(target_path):find(".", 1, true) then
+    -- Likely a directory rename (no extension to detect a language from; the
+    -- filetype says nothing, a directory "tags" or "control" has one) — by the time this runs, target_path itself has usually already been
     -- moved away on disk, so its existence can't be checked here.
     -- file_to_module() dot-joins the *entire* path as a last resort when it
     -- finds no "lua/" marker, so it would misfire as a bogus "match" for any
