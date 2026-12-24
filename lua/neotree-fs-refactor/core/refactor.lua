@@ -13,6 +13,23 @@ local str_fmt = string.format
 local fnamemodify = fn.fnamemodify
 local notify = require("neotree-fs-refactor.utils.notify")
 
+---The name a required module has after the rename, nil when it is not affected
+---@param name string Required name, dotted
+---@param old_module string
+---@param new_module string
+---@return string|nil
+local function rename_lua_module(name, old_module, new_module)
+	if name == old_module then
+		return new_module
+	end
+	-- A submodule: renaming a directory ("testfs.rem" -> "testfs.remolus") also
+	-- renames what is nested under it ("testfs.rem.da" -> "testfs.remolus.da").
+	if vim.startswith(name, old_module .. ".") then
+		return new_module .. name:sub(#old_module + 1)
+	end
+	return nil
+end
+
 ---Get replacement patterns for specific filetype
 ---@param filetype string File type
 ---@param ref_file string Absolute path of the file being patched (only used
@@ -33,35 +50,23 @@ local function get_patterns_for_filetype(filetype, ref_file)
 					return line
 				end
 
-				-- Escape special pattern characters
-				local old_escaped = old_module:gsub("[%.%-%+%*%?%[%]%^%$%(%)%%]", "%%%1")
-
-				-- Pattern 1: require("module") — exact match
-				local pattern1 = "require%s*%(%s*[\"']" .. old_escaped .. "[\"']%s*%)"
-				local replacement1 = 'require("' .. new_module .. '")'
-				line = line:gsub(pattern1, replacement1)
-
-				-- Pattern 2: require "module" (without parentheses) — exact match
-				local pattern2 = "require%s+[\"']" .. old_escaped .. "[\"']"
-				local replacement2 = 'require "' .. new_module .. '"'
-				line = line:gsub(pattern2, replacement2)
-
-				-- Pattern 3/4: require("module.sub.sub2") — submodule match, so
-				-- renaming a directory ("testfs.rem" -> "testfs.remolus") also
-				-- updates requires of anything nested under it
-				-- ("testfs.rem.da" -> "testfs.remolus.da"). The suffix must
-				-- start with a literal "." so e.g. "testfs.rem_other" (a
-				-- different module that merely shares a prefix) never matches.
-				line = line:gsub(
-					"(require%s*%(%s*[\"'])" .. old_escaped .. "(%.[%w_%.]*)([\"']%s*%))",
-					function(pre, suffix, post) return pre .. new_module .. suffix .. post end
-				)
-				line = line:gsub(
-					"(require%s+[\"'])" .. old_escaped .. "(%.[%w_%.]*)([\"'])",
-					function(pre, suffix, post) return pre .. new_module .. suffix .. post end
-				)
-
-				return line
+				-- One pass over every `require "name"` / `require("name")`, comparing
+				-- the name itself: the quotes and the spacing stay as they are (the
+				-- call may sit inside a string, as in "<cmd>lua require('x')<CR>"),
+				-- a rewritten name is not matched again ("foo" -> "foo.core" must not
+				-- become "foo.core.core"), and no character of a file name is special.
+				-- `require("a/b")` names the same module as `require("a.b")`.
+				return (line:gsub("(require%s*%(?%s*)([\"'])([^\"']*)([\"'])()", function(pre, open, name, close, after)
+					if open ~= close or line:match("^%s*%.%.", after) then
+						return nil -- built from a concatenation: not the whole name
+					end
+					local slashes = name:find("/", 1, true) ~= nil
+					local renamed = rename_lua_module(slashes and name:gsub("/", ".") or name, old_module, new_module)
+					if not renamed then
+						return nil
+					end
+					return pre .. open .. (slashes and renamed:gsub("%.", "/") or renamed) .. close
+				end))
 			end,
 		})
 	elseif filetype:match("^typescript") or filetype:match("^javascript") then

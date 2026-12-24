@@ -21,22 +21,32 @@ local SKIP_DIRS = {
   build = true,
 }
 
---- Pick the search needle + extension whitelist for a rename, based on the
+--- `require("a/b")` names the same module as `require("a.b")`.
+---@param module string?
+---@return string[]?
+local function lua_needles(module)
+  if not module then return nil end
+  local needles = { module }
+  if module:find(".", 1, true) then needles[2] = module:gsub("%.", "/") end
+  return needles
+end
+
+--- Pick the search needles + extension whitelist for a rename, based on the
 --- renamed file's own filetype.
 ---@param target_path string
----@return string? needle, string[]? extensions
+---@return string[]? needles, string[]? extensions
 local function scan_spec(target_path)
   local ft = path_util.get_filetype_from_extension(target_path)
 
   if ft == "lua" then
     local m = path_util.file_to_module(target_path)
-    return m, m and { "lua" } or nil
+    return lua_needles(m), { "lua" }
   elseif ft == "python" then
     local m = path_util.path_to_python_module(target_path)
-    return m, m and { "py" } or nil
+    return m and { m }, { "py" }
   elseif ft:match("^typescript") or ft:match("^javascript") then
     local base = path_util.filename(target_path):gsub("%.[tj]sx?$", "")
-    return base, { "ts", "tsx", "js", "jsx" }
+    return { base }, { "ts", "tsx", "js", "jsx" }
   elseif ft == "" then
     -- Likely a directory rename (no extension to detect a language from) —
     -- by the time this runs, target_path itself has usually already been
@@ -48,7 +58,7 @@ local function scan_spec(target_path)
     local unix = target_path:gsub("\\", "/")
     if unix:match("/lua/") or unix:match("^lua/") then
       local m = path_util.file_to_module(target_path)
-      return m, m and { "lua" } or nil
+      return lua_needles(m), { "lua" }
     end
   end
 
@@ -57,10 +67,10 @@ end
 
 --- Scan via ripgrep (fixed-string, extension-filtered)
 ---@param root string
----@param needle string
+---@param needles string[]
 ---@param exts string[]
 ---@return string[]
-local function scan_with_rg(root, needle, exts)
+local function scan_with_rg(root, needles, exts)
   local cmd = { "rg", "--files-with-matches", "--fixed-strings", "--color=never" }
   for _, ext in ipairs(exts) do
     cmd[#cmd + 1] = "-g"
@@ -70,8 +80,11 @@ local function scan_with_rg(root, needle, exts)
     cmd[#cmd + 1] = "-g"
     cmd[#cmd + 1] = "!" .. dir .. "/*"
   end
+  for _, needle in ipairs(needles) do
+    cmd[#cmd + 1] = "-e"
+    cmd[#cmd + 1] = needle
+  end
   cmd[#cmd + 1] = "--"
-  cmd[#cmd + 1] = needle
   cmd[#cmd + 1] = root
 
   -- Argv form (no shell in between): nothing to quote/escape, and no
@@ -92,11 +105,11 @@ end
 --- Cross-platform fallback with no external dependency: walk the tree and
 --- grep each candidate-extension file for the needle as a plain substring.
 ---@param root string
----@param needle string
+---@param needles string[]
 ---@param exts string[]
 ---@param max_file_size number
 ---@return string[]
-local function scan_with_lua_walk(root, needle, exts, max_file_size)
+local function scan_with_lua_walk(root, needles, exts, max_file_size)
   local ext_set = {}
   for _, e in ipairs(exts) do ext_set[e] = true end
 
@@ -107,7 +120,10 @@ local function scan_with_lua_walk(root, needle, exts, max_file_size)
     if not f then return false end
     local content = f:read("*a")
     f:close()
-    return content ~= nil and content:find(needle, 1, true) ~= nil
+    for _, needle in ipairs(needles) do
+      if content and content:find(needle, 1, true) then return true end
+    end
+    return false
   end
 
   local function walk(dir)
@@ -143,18 +159,18 @@ end
 ---@param config Neotree.FSRefactor.Config Plugin configuration
 ---@return string[] List of candidate file paths
 function M.find_files_with_references(cwd, target_path, config)
-  local needle, exts = scan_spec(target_path)
-  if not needle or needle == "" or not exts then
+  local needles, exts = scan_spec(target_path)
+  if not needles or needles[1] == "" or not exts then
     logger.debug("No search pattern for " .. tostring(target_path) .. ", skipping scan")
     return {}
   end
 
   if vim.fn.executable("rg") == 1 then
-    return scan_with_rg(cwd, needle, exts)
+    return scan_with_rg(cwd, needles, exts)
   end
 
   logger.debug("ripgrep not found, using pure-Lua directory walk")
-  return scan_with_lua_walk(cwd, needle, exts, config and config.max_file_size or (1024 * 1024))
+  return scan_with_lua_walk(cwd, needles, exts, config and config.max_file_size or (1024 * 1024))
 end
 
 return M
