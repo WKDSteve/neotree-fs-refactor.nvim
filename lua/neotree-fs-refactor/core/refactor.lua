@@ -217,8 +217,12 @@ end
 ---@param new_path string New path
 ---@param config Neotree.FSRefactor.Config Configuration
 ---@return number lines_changed Number of lines changed
----@diagnostic disable-next-line: unused-local
 local function update_file_on_disk(file_path, old_path, new_path, config)
+	local ft = path_utils.get_filetype_from_extension(file_path)
+	if not config.file_types[ft] then
+		return 0
+	end
+
 	-- vim.fn.readfile/writefile (not raw io.open) on purpose: binary-safe and
 	-- consistent line-ending handling regardless of platform, rather than
 	-- relying on Lua's implicit C-runtime text-mode newline translation.
@@ -228,7 +232,6 @@ local function update_file_on_disk(file_path, old_path, new_path, config)
 		return 0
 	end
 
-	local ft = path_utils.get_filetype_from_extension(file_path)
 	local changed_lines = {}
 	local changes_made = false
 
