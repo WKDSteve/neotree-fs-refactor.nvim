@@ -43,11 +43,15 @@ end
 function M.is_ignored(root, path, config)
   local patterns = config and config.ignore_patterns or {}
   root, path = path_util.normalize(root), path_util.normalize(path)
-  if not vim.startswith(path, root .. "/") then return false end
+  if not vim.startswith(path, root .. "/") then
+    return false
+  end
 
   local names = vim.split(path:sub(#root + 2), "/", { plain = true })
   for i = 1, #names - 1 do
-    if is_skipped_dir(names[i], i == 1) then return true end
+    if is_skipped_dir(names[i], i == 1) then
+      return true
+    end
   end
   for _, pattern in ipairs(patterns) do
     local glob = pattern:gsub("/+$", "")
@@ -55,7 +59,9 @@ function M.is_ignored(root, path, config)
     local ok, matcher = pcall(vim.glob.to_lpeg, (glob:gsub("^/", "")))
     if ok then
       for i, name in ipairs(names) do
-        if matcher:match(anchored and table.concat(names, "/", 1, i) or name) then return true end
+        if matcher:match(anchored and table.concat(names, "/", 1, i) or name) then
+          return true
+        end
       end
     else
       logger.warn("Invalid pattern in ignore_patterns: " .. pattern)
@@ -68,10 +74,14 @@ end
 ---@param module string?
 ---@return string[]?
 local function lua_needles(module)
-  if not module then return nil end
+  if not module then
+    return nil
+  end
   module = module:gsub("%.init$", "")
   local needles = { module }
-  if module:find(".", 1, true) then needles[2] = module:gsub("%.", "/") end
+  if module:find(".", 1, true) then
+    needles[2] = module:gsub("%.", "/")
+  end
   return needles
 end
 
@@ -91,7 +101,9 @@ local function scan_spec(target_path)
   elseif ft:match("^typescript") or ft:match("^javascript") then
     local base = path_util.filename(target_path):gsub("%.[tj]sx?$", "")
     local needles = { base }
-    if base == "index" then needles[2] = path_util.filename(path_util.parent(target_path)) end
+    if base == "index" then
+      needles[2] = path_util.filename(path_util.parent(target_path))
+    end
     return needles, { "ts", "tsx", "js", "jsx" }
   elseif not path_util.filename(target_path):find(".", 1, true) then
     -- Likely a directory rename (no extension to detect a language from; the
@@ -143,7 +155,9 @@ local function scan_with_rg(root, needles, exts, max_file_size)
   if result.code > 1 then
     -- rg: 0 = matches, 1 = no matches, 2 = error. That includes a single
     -- directory it may not enter; what it found elsewhere still counts.
-    logger.warn(("ripgrep exited with code %d: %s"):format(result.code, vim.trim(result.stderr or "")))
+    logger.warn(
+      ("ripgrep exited with code %d: %s"):format(result.code, vim.trim(result.stderr or ""))
+    )
   end
 
   local files = {}
@@ -162,17 +176,23 @@ end
 ---@return string[]
 local function scan_with_lua_walk(root, needles, exts, max_file_size)
   local ext_set = {}
-  for _, e in ipairs(exts) do ext_set[e] = true end
+  for _, e in ipairs(exts) do
+    ext_set[e] = true
+  end
 
   local files = {}
 
   local function has_match(file_path)
     local f = io.open(file_path, "r")
-    if not f then return false end
+    if not f then
+      return false
+    end
     local content = f:read("*a")
     f:close()
     for _, needle in ipairs(needles) do
-      if content and content:find(needle, 1, true) then return true end
+      if content and content:find(needle, 1, true) then
+        return true
+      end
     end
     return false
   end
@@ -183,7 +203,9 @@ local function scan_with_lua_walk(root, needles, exts, max_file_size)
     local handle = vim.uv.fs_scandir(dir)
     while handle do
       local name, kind = vim.uv.fs_scandir_next(handle)
-      if not name then return end
+      if not name then
+        return
+      end
 
       local full = path_util.join(dir, name)
       if not kind or kind == "unknown" then
@@ -230,7 +252,9 @@ function M.find_files_with_references(cwd, target_path, config)
     logger.debug("ripgrep not found, using pure-Lua directory walk")
     files = scan_with_lua_walk(cwd, needles, exts, max_file_size)
   end
-  return vim.tbl_filter(function(file) return not M.is_ignored(cwd, file, config) end, files)
+  return vim.tbl_filter(function(file)
+    return not M.is_ignored(cwd, file, config)
+  end, files)
 end
 
 return M

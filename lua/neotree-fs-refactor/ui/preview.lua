@@ -24,10 +24,14 @@ local current
 ---@return string new
 local function excerpt(old, new)
   local first = 1
-  while first <= #old and old:byte(first) == new:byte(first) do first = first + 1 end
+  while first <= #old and old:byte(first) == new:byte(first) do
+    first = first + 1
+  end
 
   local function cut(line)
-    if #line <= MAX_BYTES then return line end
+    if #line <= MAX_BYTES then
+      return line
+    end
     local from = math.max(1, math.min(first - 60, #line))
     from = from + vim.str_utf_start(line, from)
     local to = math.min(#line, from + MAX_BYTES)
@@ -42,7 +46,9 @@ end
 ---@return string[] lines
 ---@return table<integer, string> highlights Line number -> highlight group
 local function render(plan, summary)
-  local function short(path) return vim.fn.fnamemodify(path, ":~:.") end
+  local function short(path)
+    return vim.fn.fnamemodify(path, ":~:.")
+  end
   local lines = { ("%s → %s"):format(short(plan.old_path), short(plan.new_path)), summary, HINT }
   local highlights = { [1] = "Title", [3] = "Comment" }
 
@@ -58,7 +64,9 @@ local function render(plan, summary)
       highlights[#lines] = "DiffAdd"
     end
   end
-  for i, line in ipairs(lines) do lines[i] = line:gsub("\n", " ") end
+  for i, line in ipairs(lines) do
+    lines[i] = line:gsub("\n", " ")
+  end
   return lines, highlights
 end
 
@@ -77,7 +85,9 @@ function M.open(plan, summary, answer)
   vim.bo[buf].bufhidden = "wipe"
 
   local width = 0
-  for _, line in ipairs(lines) do width = math.max(width, vim.fn.strdisplaywidth(line)) end
+  for _, line in ipairs(lines) do
+    width = math.max(width, vim.fn.strdisplaywidth(line))
+  end
   width = math.max(1, math.min(width + 1, vim.o.columns - 4))
   local height = math.max(1, math.min(#lines, vim.o.lines - vim.o.cmdheight - 4))
 
@@ -92,7 +102,9 @@ function M.open(plan, summary, answer)
     title = " Update references? ",
   })
   if not opened then -- in the command-line window, for example
-    if api.nvim_buf_is_valid(buf) then api.nvim_buf_delete(buf, { force = true }) end
+    if api.nvim_buf_is_valid(buf) then
+      api.nvim_buf_delete(buf, { force = true })
+    end
     error(win, 0)
   end
   vim.wo[win].wrap = false
@@ -104,9 +116,13 @@ function M.open(plan, summary, answer)
     buffer = buf,
     once = true,
     callback = function()
-      if current == buf then current = nil end
+      if current == buf then
+        current = nil
+      end
       -- Not from in here: a buffer is just being removed
-      vim.schedule(function() answer(accepted) end)
+      vim.schedule(function()
+        answer(accepted)
+      end)
     end,
   })
 
@@ -117,7 +133,9 @@ function M.open(plan, summary, answer)
     end, { buffer = buf, nowait = true, silent = true })
   end
   map("Y", true)
-  for _, key in ipairs(CANCEL_KEYS) do map(key, false) end
+  for _, key in ipairs(CANCEL_KEYS) do
+    map(key, false)
+  end
 end
 
 ---Close an open preview: its answer is "cancel", unless Y was pressed

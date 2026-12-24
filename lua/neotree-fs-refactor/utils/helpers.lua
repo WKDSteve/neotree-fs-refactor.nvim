@@ -23,10 +23,10 @@ function M.notify_refactor_result(operation, old_path, new_path, result)
   if operation == "rename" or operation == "move" then
     if result.files_changed > 0 or result.buffers_updated > 0 then
       message = str_fmt(
-        "[neotree-fs-refactor] %s → %s\n" ..
-        "✓ Buffers updated: %d\n" ..
-        "✓ Files changed: %d\n" ..
-        "✓ Lines modified: %d",
+        "[neotree-fs-refactor] %s → %s\n"
+          .. "✓ Buffers updated: %d\n"
+          .. "✓ Files changed: %d\n"
+          .. "✓ Lines modified: %d",
         old_name,
         new_name,
         result.buffers_updated,
@@ -34,17 +34,12 @@ function M.notify_refactor_result(operation, old_path, new_path, result)
         result.lines_changed
       )
     else
-      message = str_fmt(
-        "[neotree-fs-refactor] %s → %s\nℹ No references found",
-        old_name,
-        new_name
-      )
+      message =
+        str_fmt("[neotree-fs-refactor] %s → %s\nℹ No references found", old_name, new_name)
     end
   elseif operation == "delete" then
-    message = str_fmt(
-      "[neotree-fs-refactor] Deleted: %s\nℹ Check for broken references",
-      old_name
-    )
+    message =
+      str_fmt("[neotree-fs-refactor] Deleted: %s\nℹ Check for broken references", old_name)
   else
     message = str_fmt("[neotree-fs-refactor] Unknown operation: %s", operation)
   end
@@ -131,18 +126,22 @@ function M.debounce(fn, delay)
 
     timer = vim.loop.new_timer()
     if not timer then
-        notify.warn("timer is nil")
-        return nil
+      notify.warn("timer is nil")
+      return nil
     end
 
     ---@cast timer uv.uv_timer_t
 
-    timer:start(delay, 0, vim.schedule_wrap(function()
-      fn(unpack(args))
-      timer:stop()
-      timer:close()
-      timer = nil
-    end))
+    timer:start(
+      delay,
+      0,
+      vim.schedule_wrap(function()
+        fn(unpack(args))
+        timer:stop()
+        timer:close()
+        timer = nil
+      end)
+    )
   end
 end
 

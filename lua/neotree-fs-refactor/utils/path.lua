@@ -12,7 +12,9 @@ local is_windows = vim.fn.has("win32") == 1 or vim.fn.has("win64") == 1
 ---@param path string Path to normalize
 ---@return string Normalized path
 function M.normalize(path)
-  if not path then return "" end
+  if not path then
+    return ""
+  end
   -- Convert backslashes to forward slashes
   path = path:gsub("\\", "/")
   -- Remove duplicate slashes
@@ -29,7 +31,9 @@ end
 ---@param file_path string File system path
 ---@return string|nil Module path or nil if invalid
 function M.file_to_module(file_path)
-  if not file_path then return nil end
+  if not file_path then
+    return nil
+  end
 
   local normalized = M.normalize(file_path)
 
@@ -69,7 +73,9 @@ function M.require_name(path, is_directory)
   if rel and not is_directory then
     rel = rel:match("^(.+)%.lua$")
   end
-  if not rel or rel:find(".", 1, true) then return nil end
+  if not rel or rel:find(".", 1, true) then
+    return nil
+  end
   return (rel:gsub("/", "."))
 end
 
@@ -79,7 +85,9 @@ end
 ---@param base_path string|nil Base path (default: current working directory)
 ---@return string File path
 function M.module_to_file(module_path, base_path)
-  if not module_path then return "" end
+  if not module_path then
+    return ""
+  end
 
   base_path = base_path or vim.fn.getcwd()
   local file_path = module_path:gsub("%.", "/")
@@ -110,7 +118,9 @@ end
 ---@param path string Path to check
 ---@return boolean True if absolute
 function M.is_absolute(path)
-  if not path then return false end
+  if not path then
+    return false
+  end
   if path:match("^%a:") or path:match("^\\\\") or path:match("^//") then
     return true
   end
@@ -191,7 +201,9 @@ end
 ---@return string|nil module Module path, or nil if no import can name it (no .py file, outside of `root`,
 ---                         "my-mod.py")
 function M.path_to_python_module(file_path, root)
-  if not file_path or not file_path:match("%.py$") then return nil end
+  if not file_path or not file_path:match("%.py$") then
+    return nil
+  end
 
   root = M.normalize(root or vim.fn.getcwd())
   local rel = M.normalize(file_path)
@@ -203,7 +215,9 @@ function M.path_to_python_module(file_path, root)
 
   rel = rel:gsub("%.py$", ""):gsub("/__init__$", "")
   for part in vim.gsplit(rel, "/", { plain = true }) do
-    if not part:match("^[%a_\128-\255][%w_\128-\255]*$") then return nil end
+    if not part:match("^[%a_\128-\255][%w_\128-\255]*$") then
+      return nil
+    end
   end
   local module_path = rel:gsub("/", ".")
   return module_path ~= "" and module_path or nil
@@ -216,15 +230,25 @@ end
 ---@return string
 local function relpath(from_dir, target_path)
   local t, f = {}, {}
-  for part in M.normalize(target_path):gmatch("[^/]+") do t[#t + 1] = part end
-  for part in M.normalize(from_dir):gmatch("[^/]+") do f[#f + 1] = part end
+  for part in M.normalize(target_path):gmatch("[^/]+") do
+    t[#t + 1] = part
+  end
+  for part in M.normalize(from_dir):gmatch("[^/]+") do
+    f[#f + 1] = part
+  end
 
   local i = 1
-  while t[i] and f[i] and t[i] == f[i] do i = i + 1 end
+  while t[i] and f[i] and t[i] == f[i] do
+    i = i + 1
+  end
 
   local parts = {}
-  for _ = i, #f do parts[#parts + 1] = ".." end
-  for j = i, #t do parts[#parts + 1] = t[j] end
+  for _ = i, #f do
+    parts[#parts + 1] = ".."
+  end
+  for j = i, #t do
+    parts[#parts + 1] = t[j]
+  end
 
   return #parts > 0 and table.concat(parts, "/") or "."
 end
@@ -236,9 +260,11 @@ end
 ---@param ref_dir string Absolute directory of the file doing the importing
 ---@return string
 function M.to_relative_import(target_path, ref_dir)
-  local rel = relpath(ref_dir, target_path)
-    :gsub("%.tsx?$", ""):gsub("%.jsx?$", ""):gsub("/index$", "")
-  if rel:sub(1, 2) ~= ".." then rel = "./" .. rel end
+  local rel =
+    relpath(ref_dir, target_path):gsub("%.tsx?$", ""):gsub("%.jsx?$", ""):gsub("/index$", "")
+  if rel:sub(1, 2) ~= ".." then
+    rel = "./" .. rel
+  end
   return rel
 end
 

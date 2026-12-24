@@ -35,7 +35,9 @@ function M.check()
   if vim.fn.executable("rg") == 1 then
     vim.health.ok("ripgrep found (fast scan path)")
   else
-    vim.health.info("ripgrep not found — falling back to a pure-Lua directory walk (slower on large projects)")
+    vim.health.info(
+      "ripgrep not found — falling back to a pure-Lua directory walk (slower on large projects)"
+    )
   end
 
   -- Configuration
