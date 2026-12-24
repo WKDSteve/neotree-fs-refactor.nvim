@@ -13,21 +13,47 @@ local str_fmt = string.format
 local fnamemodify = fn.fnamemodify
 local notify = require("neotree-fs-refactor.utils.notify")
 
----The name a required module has after the rename, nil when it is not affected
----@param name string Required name, dotted
----@param old_module string
----@param new_module string
----@return string|nil
-local function rename_lua_module(name, old_module, new_module)
-	if name == old_module then
-		return new_module
+---Whether a rename is one of a directory. It has usually happened already, so
+---the new path is asked first; a deleted path has only its name left.
+---@param old_path string
+---@param new_path string|nil
+---@return boolean
+local function is_directory(old_path, new_path)
+	local stat = new_path and uv.fs_stat(new_path) or uv.fs_stat(old_path)
+	if stat then
+		return stat.type == "directory"
 	end
-	-- A submodule: renaming a directory ("testfs.rem" -> "testfs.remolus") also
-	-- renames what is nested under it ("testfs.rem.da" -> "testfs.remolus.da").
-	if vim.startswith(name, old_module .. ".") then
-		return new_module .. name:sub(#old_module + 1)
+	return old_path:match("%.%w+$") == nil
+end
+
+---How a rename changes the names of Lua modules
+---@param old_path string
+---@param new_path string
+---@return (fun(name: string): string|nil)|nil rename New name of a required (dotted) one, nil when it is not affected
+local function lua_module_rename(old_path, new_path)
+	local old_module = path_utils.file_to_module(old_path)
+	local new_module = path_utils.file_to_module(new_path)
+	if not old_module or not new_module then
+		return nil
 	end
-	return nil
+
+	local directory = is_directory(old_path, new_path)
+	-- "foo" is lua/foo.lua before it is lua/foo/init.lua: when that file is
+	-- there, renaming the directory lua/foo does not concern require("foo").
+	local exact = not (directory and uv.fs_stat(old_path .. ".lua"))
+
+	return function(name)
+		if name == old_module then
+			return exact and new_module or nil
+		end
+		-- What is nested under a renamed directory ("testfs.rem" ->
+		-- "testfs.remolus") moves with it ("testfs.rem.da" ->
+		-- "testfs.remolus.da"). Renaming lua/foo.lua leaves lua/foo/ alone.
+		if directory and vim.startswith(name, old_module .. ".") then
+			return new_module .. name:sub(#old_module + 1)
+		end
+		return nil
+	end
 end
 
 ---Get replacement patterns for specific filetype
@@ -43,10 +69,11 @@ local function get_patterns_for_filetype(filetype, ref_file)
 		-- Lua require patterns
 		table.insert(patterns, {
 			replacer = function(line, old_path, new_path)
-				local old_module = path_utils.file_to_module(old_path)
-				local new_module = path_utils.file_to_module(new_path)
-
-				if not old_module or not new_module or old_module == "" or new_module == "" then
+				if not line:find("require", 1, true) then
+					return line
+				end
+				local rename = lua_module_rename(old_path, new_path)
+				if not rename then
 					return line
 				end
 
@@ -61,7 +88,7 @@ local function get_patterns_for_filetype(filetype, ref_file)
 						return nil -- built from a concatenation: not the whole name
 					end
 					local slashes = name:find("/", 1, true) ~= nil
-					local renamed = rename_lua_module(slashes and name:gsub("/", ".") or name, old_module, new_module)
+					local renamed = rename(slashes and name:gsub("/", ".") or name)
 					if not renamed then
 						return nil
 					end
