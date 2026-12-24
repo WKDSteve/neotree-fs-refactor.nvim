@@ -108,4 +108,18 @@ describe("project scan", function()
     assert.equals(NEW, F.read(dir .. "/x.lua"))
     assert.is_true(F.said():find("Permission denied", 1, true) ~= nil, F.said())
   end)
+
+  it("does not leave the project through a symbolic link", function()
+    each_scanner(function(scanner)
+      local outside = F.dir({ ["x.lua"] = REF })
+      local dir = F.project({ ["lua/a/b.lua"] = "", ["x.lua"] = REF })
+      if not vim.uv.fs_symlink(outside, dir .. "/link", { dir = true }) then
+        print("n/a  this user may not create symbolic links")
+        return
+      end
+      F.rename("lua/a/b.lua", "lua/a/c.lua")
+      assert.equals(REF, F.read(outside .. "/x.lua"), scanner)
+      assert.equals(NEW, F.read(dir .. "/x.lua"), scanner)
+    end)
+  end)
 end)
