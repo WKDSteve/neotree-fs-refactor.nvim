@@ -21,11 +21,12 @@ local SKIP_DIRS = {
   build = true,
 }
 
---- `require("a/b")` names the same module as `require("a.b")`.
+--- `require("a/b")` names the same module as `require("a.b")`, and a/b/init.lua is `require("a.b")`.
 ---@param module string?
 ---@return string[]?
 local function lua_needles(module)
   if not module then return nil end
+  module = module:gsub("%.init$", "")
   local needles = { module }
   if module:find(".", 1, true) then needles[2] = module:gsub("%.", "/") end
   return needles
