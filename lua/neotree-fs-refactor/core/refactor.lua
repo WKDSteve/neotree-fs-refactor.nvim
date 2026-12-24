@@ -417,6 +417,30 @@ local function warn_of_references(path, config, message)
 	notify.warn(str_fmt(message, #files, fnamemodify(path, ":~:.")) .. "\n" .. table.concat(names, "\n"))
 end
 
+---A path the way the working directory spells it, when it lies in there:
+---neo-tree may have come through a symbolic link, or write the drive letter
+---of Windows differently.
+---@param path string
+---@return string path
+---@return boolean inside Whether it lies in the working directory
+local function in_cwd(path)
+	path = path_utils.normalize(path)
+	local cwd = path_utils.normalize(fn.getcwd())
+	-- The path itself may be gone, its directory can be, too
+	local dir, rest = path, ""
+	while not uv.fs_stat(dir) and path_utils.parent(dir) ~= dir do
+		rest = "/" .. path_utils.filename(dir) .. rest
+		dir = path_utils.parent(dir)
+	end
+	local real, real_cwd = file_key(dir) .. rest, file_key(cwd)
+	for _, pair in ipairs({ { path, cwd }, { real, real_cwd } }) do
+		if vim.startswith(pair[1], pair[2] .. "/") then
+			return cwd .. pair[1]:sub(#pair[2] + 1), true
+		end
+	end
+	return path, not path_utils.is_absolute(path)
+end
+
 ---Update references when a file is renamed
 ---@param old_path string Original file path
 ---@param new_path string New file path
@@ -431,8 +455,9 @@ function M.rename_references(old_path, new_path, config)
 	}
 
 	-- Normalize paths
-	old_path = path_utils.normalize(old_path)
-	new_path = path_utils.normalize(new_path)
+	local inside
+	old_path, inside = in_cwd(old_path)
+	new_path = in_cwd(new_path)
 
 	if old_path == new_path then
 		return true, result
@@ -454,7 +479,7 @@ function M.rename_references(old_path, new_path, config)
 
 	-- Moved out of lua/, or renamed to "b.old.lua" or "my-mod.py": there is no
 	-- name to write into the references, so they stay as they are.
-	if loses_its_name(old_path, new_path) then
+	if inside and loses_its_name(old_path, new_path) then
 		warn_of_references(old_path, config, "%d file(s) still reference %s, and its new path cannot be required")
 		return true, result
 	end
@@ -463,6 +488,15 @@ function M.rename_references(old_path, new_path, config)
 	local buf_stats = update_buffers(old_path, new_path, config)
 	result.buffers_updated = buf_stats.count
 	result.lines_changed = result.lines_changed + buf_stats.lines
+
+	-- The project is the working directory. A module of another project is not
+	-- what is required here, even when it has the same name.
+	if not inside then
+		notify.warn(
+			str_fmt("%s is outside of the working directory: only open buffers were updated", fnamemodify(old_path, ":~:."))
+		)
+		return true, result
+	end
 
 	-- Step 2: Scan and update project files
 	local cwd = fn.getcwd()
@@ -515,7 +549,11 @@ function M.delete_references(deleted_path, config)
 		buffers_updated = 0,
 	}
 
-	deleted_path = path_utils.normalize(deleted_path)
+	local inside
+	deleted_path, inside = in_cwd(deleted_path)
+	if not inside then
+		return true, result
+	end
 
 	-- Find all references to deleted file
 	warn_of_references(

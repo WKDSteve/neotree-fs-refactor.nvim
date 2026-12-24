@@ -74,9 +74,10 @@ function F.rename(old, new, opts)
   return result
 end
 
+---What was notified, with "/" in paths on every platform.
 ---@return string
 function F.said()
-  return table.concat(F.messages, "\n")
+  return (table.concat(F.messages, "\n"):gsub("\\", "/"))
 end
 
 ---The file in a loaded buffer.

@@ -131,6 +131,31 @@ describe("project scan", function()
     end)
   end)
 
+  it("leaves the project alone when a file of another one is renamed", function()
+    each_scanner(function(scanner)
+      local other = F.dir({ ["lua/a/b.lua"] = "" })
+      local dir = F.project({ ["lua/a/b.lua"] = "", ["x.lua"] = REF })
+      F.rename(other .. "/lua/a/b.lua", other .. "/lua/a/c.lua")
+      assert.equals(REF, F.read(dir .. "/x.lua"), scanner)
+      assert.is_true(F.said():find("outside of the working directory", 1, true) ~= nil, F.said())
+      F.rename(other .. "/lua/a/c.lua", other .. "/lua/a/b.lua.bak")
+      assert.is_nil(F.said():find("still reference", 1, true))
+    end)
+  end)
+
+  it("takes a path through a symbolic link for the file it leads to", function()
+    local dir = F.project({ ["lua/a/b.lua"] = "", ["x.lua"] = REF, ["x.ts"] = 'import "./u"\n', ["u.ts"] = "" })
+    local link = F.dir({}) .. "/link"
+    if not vim.uv.fs_symlink(dir, link, { dir = true }) then
+      print("n/a  this user may not create symbolic links")
+      return
+    end
+    F.rename(link .. "/lua/a/b.lua", link .. "/lua/a/c.lua")
+    F.rename(link .. "/u.ts", link .. "/v.ts")
+    assert.equals(NEW, F.read(dir .. "/x.lua"))
+    assert.equals('import "./v"\n', F.read(dir .. "/x.ts"))
+  end)
+
   it("finds imports of a directory when its index file moves", function()
     each_scanner(function(scanner)
       local dir = F.project({ ["ui/button/index.tsx"] = "", ["x.ts"] = 'import a from "./ui/button"\n' })
