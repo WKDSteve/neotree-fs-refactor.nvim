@@ -42,9 +42,24 @@ local function lua_module_rename(old_path, new_path)
 	-- there, renaming the directory lua/foo does not concern require("foo").
 	local exact = not (directory and uv.fs_stat(old_path .. ".lua"))
 
+	-- lua/foo/init.lua is "foo" (or, rarely written, "foo.init"), again unless
+	-- there is a lua/foo.lua.
+	local function package_of(module, path)
+		local package = module:match("^(.+)%.init$")
+		return package and not uv.fs_stat(path_utils.parent(path) .. ".lua") and package or nil
+	end
+	local old_package = not directory and package_of(old_module, old_path) or nil
+	local new_package = not directory and package_of(new_module, new_path) or nil
+
 	return function(name)
 		if name == old_module then
-			return exact and new_module or nil
+			if not exact then
+				return nil
+			end
+			return old_package and new_module or new_package or new_module
+		end
+		if name == old_package then
+			return new_package or new_module
 		end
 		-- What is nested under a renamed directory ("testfs.rem" ->
 		-- "testfs.remolus") moves with it ("testfs.rem.da" ->

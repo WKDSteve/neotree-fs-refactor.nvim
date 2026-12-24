@@ -62,6 +62,22 @@ describe("lua references", function()
     assert.equals('require("foo"); require("bar.sub")', after(line, "lua/foo", "lua/bar", files))
   end)
 
+  it("know that an init.lua goes by the name of its directory", function()
+    local line = 'require("foo"); require("foo.init"); require("foo.sub")'
+    assert.equals(
+      'require("foo.core"); require("foo.core"); require("foo.sub")',
+      after(line, "lua/foo/init.lua", "lua/foo/core.lua")
+    )
+    assert.equals(
+      'require("bar"); require("bar.init"); require("foo.sub")',
+      after(line, "lua/foo/init.lua", "lua/bar/init.lua")
+    )
+    assert.equals('require("foo")', after('require("foo.core")', "lua/foo/core.lua", "lua/foo/init.lua"))
+    assert.equals('require("foo")', after('require("foo")', "lua/foo.lua", "lua/foo/init.lua"))
+    -- lua/foo.lua comes first: require("foo") is not the init.lua
+    assert.equals('require("foo")', after('require("foo")', "lua/foo/init.lua", "lua/foo/core.lua", { ["lua/foo.lua"] = "" }))
+  end)
+
   it("are left alone when they name another module", function()
     for _, line in ipairs({
       'require("a.bc")',
