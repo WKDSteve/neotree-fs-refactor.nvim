@@ -8,8 +8,7 @@
 ---
 --- Events are debounced to avoid excessive operations.
 
-local refactor = require("neotree-fs-refactor.core.refactor")
-local utils = require("neotree-fs-refactor.utils.helpers")
+local request = require("neotree-fs-refactor.core.request")
 local notify = require("neotree-fs-refactor.utils.notify")
 
 local M = {}
@@ -76,12 +75,10 @@ local function on_file_renamed(args)
 	local old_path = args.source
 	local new_path = args.destination
 
-	debounce("rename_" .. old_path, function()
-		local success, changes = refactor.rename_references(old_path, new_path, config)
-
-		if success and changes and config.notify_on_refactor then
-			utils.notify_refactor_result("rename", old_path, new_path, changes)
-		end
+	-- The key has both paths: "a" -> "b" must not be dropped for a later "a" -> "c"
+	local cwd = vim.fn.getcwd()
+	debounce("rename_" .. old_path .. "\0" .. new_path, function()
+		request.rename("rename", old_path, new_path, config, cwd)
 	end, config.debounce_ms)
 end
 
@@ -101,12 +98,9 @@ local function on_file_moved(args)
 	local old_path = args.source
 	local new_path = args.destination
 
-	debounce("move_" .. old_path, function()
-		local success, changes = refactor.move_references(old_path, new_path, config)
-
-		if success and changes and config.notify_on_refactor then
-			utils.notify_refactor_result("move", old_path, new_path, changes)
-		end
+	local cwd = vim.fn.getcwd()
+	debounce("move_" .. old_path .. "\0" .. new_path, function()
+		request.rename("move", old_path, new_path, config, cwd)
 	end, config.debounce_ms)
 end
 
@@ -129,12 +123,9 @@ local function on_file_deleted(args)
 		return
 	end
 
+	local cwd = vim.fn.getcwd()
 	debounce("delete_" .. deleted_path, function()
-		local success, changes = refactor.delete_references(deleted_path, config)
-
-		if success and changes and config.notify_on_refactor then
-			utils.notify_refactor_result("delete", deleted_path, nil, changes)
-		end
+		request.delete(deleted_path, config, cwd)
 	end, config.debounce_ms)
 end
 
@@ -195,7 +186,7 @@ function M.unsubscribe()
 	subscriptions = {}
 end
 
----Cleanup function to stop all timers
+---Cleanup function to stop all timers and what is waiting for an answer
 ---@return nil
 function M.cleanup()
 	for _, timer in pairs(debounce_timers) do
@@ -205,6 +196,7 @@ function M.cleanup()
 		end
 	end
 	debounce_timers = {}
+	request.cancel_all()
 end
 
 return M

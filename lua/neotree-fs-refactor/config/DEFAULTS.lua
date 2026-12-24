@@ -8,6 +8,8 @@
 ---@type Neotree.FSRefactor.Config
 return {
   enabled = true,
+  -- Ask before any reference is changed. Without a UI nothing is changed then.
+  confirm = true,
   auto_save = false,
   notify_on_refactor = true,
   ignore_patterns = {

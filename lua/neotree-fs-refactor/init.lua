@@ -62,11 +62,13 @@ end
 --- Manually trigger a refactor for a renamed/moved file or directory.
 --- Neo-tree renames already trigger this automatically via
 --- core.event_handlers; this is for programmatic/other-trigger use.
+--- Asks first unless `confirm = false`, so the references may still be unchanged
+--- when it returns.
 ---@param old_path string Old path (absolute)
 ---@param new_path string New path (absolute)
 ---@return nil
 function M.refactor(old_path, new_path)
-  require("neotree-fs-refactor.core.refactor").rename_references(old_path, new_path, config.get())
+  require("neotree-fs-refactor.core.request").rename("rename", old_path, new_path, config.get())
 end
 
 ---Check plugin health — same checks as `:checkhealth neotree-fs-refactor`.

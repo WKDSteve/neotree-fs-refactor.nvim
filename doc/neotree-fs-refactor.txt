@@ -52,7 +52,10 @@ added to your Neo-tree config.
   }
 <
 Rename or move a file/directory inside Neo-tree — references to it elsewhere
-in the project (and in open buffers) are rewritten automatically.
+in the project (and in open buffers) are shown in a floating window with every
+line that would change. `Y` rewrites them; `q`, `n`, <Esc>, <CR> or closing the
+window cancels, and all references stay as they are. Without a UI nothing is
+changed unless `confirm = false`.
 
 ==============================================================================
 4. CONFIGURATION                                    *neotree-fs-refactor-config*
@@ -62,6 +65,7 @@ optional and shown here with their defaults: >lua
 
   require("neotree-fs-refactor").setup({
     enabled = true,
+    confirm = true,              -- show the changes and ask first
     auto_save = false,           -- save buffers after rewriting a reference
     notify_on_refactor = true,   -- show a summary notification per rename
     ignore_patterns = {
@@ -100,7 +104,8 @@ non-Neo-tree triggers, see |neotree-fs-refactor-api|.
   require("neotree-fs-refactor").refactor(old_path, new_path)
 <
   Manually trigger the same reference update Neo-tree triggers automatically,
-  for a rename/move that already happened on disk. Useful for scripting or
+  for a rename/move that already happened on disk. Asks first unless
+  `confirm = false`. Useful for scripting or
   wiring up a different file-tree plugin's rename event.
 
 >lua

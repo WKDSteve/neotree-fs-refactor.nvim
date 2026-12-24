@@ -1,12 +1,17 @@
 # Bindings
 
-neotree-fs-refactor.nvim has no keymaps and no user commands. It works
+neotree-fs-refactor.nvim has no global keymaps and no user commands. It works
 entirely by subscribing to Neo-tree's own file-operation events — there is
 nothing to bind, remap, or wire up with which-key.
 
 ## Keymaps
 
-None.
+No global ones. In the preview window that asks before references are changed:
+
+| Key                          | Action                                  |
+|------------------------------|-----------------------------------------|
+| `Y`                          | change the references                   |
+| `q`, `n`, `<Esc>`, `<CR>`, `<C-c>` | cancel, all references stay as they are |
 
 ## User commands
 
@@ -25,9 +30,9 @@ inside `setup()` — nothing to add to your Neo-tree config.
 
 | Neo-tree event | Handler                    |
 |-----------------|----------------------------|
-| `FILE_RENAMED`   | `core.refactor.rename_references` |
-| `FILE_MOVED`     | `core.refactor.move_references`   |
-| `FILE_DELETED`   | `core.refactor.delete_references` |
+| `FILE_RENAMED`   | `core.request.rename` |
+| `FILE_MOVED`     | `core.request.rename` |
+| `FILE_DELETED`   | `core.request.delete` |
 
 Each is debounced (`debounce_ms`, default 100ms) to collapse rapid repeated
 events from the same operation.

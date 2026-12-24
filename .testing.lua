@@ -22,7 +22,8 @@ return {
   guard_allow = {
     -- integration_spec.lua: its fixture directory (on Windows below %TEMP%, which is allowed anyway).
     fs = { "/tmp/test_neotree_fs_refactor_integration" },
-    -- The project scan runs ripgrep.
-    spawn = { "rg" },
+    -- The project scan runs ripgrep;
+    -- preview_spec.lua: an editor with a UI, for real keys (-u NONE, XDG directories of its own).
+    spawn = { "rg", "nvim" },
   },
 }

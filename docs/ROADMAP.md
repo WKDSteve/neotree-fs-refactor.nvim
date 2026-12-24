@@ -19,11 +19,6 @@ how much it actually addresses a real limitation vs. being a nice-to-have.
 
 ## Potential new features
 
-- **Dry-run mode**: preview the file/line diff before writing (the plugin
-  used to have this via a `require_finder`/`file_updater`/picker pipeline
-  that was removed as dead, broken code during the 2026-07 cleanup — worth
-  re-adding as a real feature on top of the current, working scanner instead
-  of restoring the old implementation as-is).
 - **Undo integration**: batch all rewritten files into a single undo step
   usable via native Neovim undo, not just per-file undo history.
 - **User command** for a manual one-off refactor without a Neo-tree rename
@@ -36,6 +31,7 @@ how much it actually addresses a real limitation vs. being a nice-to-have.
 
 ## No keymaps/autocmds planned
 
-The plugin has no UI surface (see [`docs/BINDINGS.md`](BINDINGS.md)) — it's
+Apart from the preview that asks before references are changed, the plugin has
+no UI surface (see [`docs/BINDINGS.md`](BINDINGS.md)) — it's
 purely event-driven off Neo-tree, and there's no roadmap item that would
 change that.
