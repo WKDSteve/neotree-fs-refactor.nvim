@@ -75,7 +75,9 @@ local function scan_spec(target_path)
     return m and { m }, { "py" }
   elseif ft:match("^typescript") or ft:match("^javascript") then
     local base = path_util.filename(target_path):gsub("%.[tj]sx?$", "")
-    return { base }, { "ts", "tsx", "js", "jsx" }
+    local needles = { base }
+    if base == "index" then needles[2] = path_util.filename(path_util.parent(target_path)) end
+    return needles, { "ts", "tsx", "js", "jsx" }
   elseif not path_util.filename(target_path):find(".", 1, true) then
     -- Likely a directory rename (no extension to detect a language from; the
     -- filetype says nothing, a directory "tags" or "control" has one) — by the time this runs, target_path itself has usually already been
