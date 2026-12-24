@@ -1,0 +1,67 @@
+---@diagnostic disable: undefined-global
+-- tests/lua_refs_spec.lua -- which require() calls a rename rewrites, and to what.
+
+local F = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/fixture.lua")
+
+---x.lua with `before`, after renaming `old` to `new`.
+---@param before string
+---@param old string
+---@param new string
+---@param files table<string, string>|nil further files
+---@return string after
+local function after(before, old, new, files)
+  local all = vim.tbl_extend("force", { ["x.lua"] = before .. "\n" }, files or {})
+  if old:match("%.lua$") then
+    all[old] = "return {}\n"
+  end
+  local dir = F.project(all)
+  F.rename(old, new)
+  return (F.read(dir .. "/x.lua"):gsub("\n$", ""))
+end
+
+describe("lua references", function()
+  after_each(F.done)
+
+  it("keep their quotes, also inside a string", function()
+    assert.equals(
+      [[map("<cmd>lua require('a.c').run()<CR>")]],
+      after([[map("<cmd>lua require('a.b').run()<CR>")]], "lua/a/b.lua", "lua/a/c.lua")
+    )
+    assert.equals("require( 'a.c' )", after("require( 'a.b' )", "lua/a/b.lua", "lua/a/c.lua"))
+  end)
+
+  it("are rewritten once when the new name starts with the old one", function()
+    assert.equals('require("foo.core")', after('require("foo")', "lua/foo.lua", "lua/foo/core.lua"))
+  end)
+
+  it("take the new name literally", function()
+    assert.equals('require("a.b%1")', after('require("a.b")', "lua/a/b.lua", "lua/a/b%1.lua"))
+    assert.equals('require("a.$x-y")', after('require("a.b")', "lua/a/b.lua", "lua/a/$x-y.lua"))
+    assert.equals('require("a.c")', after('require("a.b%1")', "lua/a/b%1.lua", "lua/a/c.lua"))
+  end)
+
+  it("are found without a space, without parentheses and with slashes", function()
+    assert.equals('require"a.c"', after('require"a.b"', "lua/a/b.lua", "lua/a/c.lua"))
+    assert.equals("require 'a.c'", after("require 'a.b'", "lua/a/b.lua", "lua/a/c.lua"))
+    assert.equals('require("a/c")', after('require("a/b")', "lua/a/b.lua", "lua/a/c.lua"))
+  end)
+
+  it("follow a directory whatever the submodule is called", function()
+    assert.equals('require("z.b-c.d")', after('require("a.b-c.d")', "lua/a", "lua/z", { ["lua/a/b-c/d.lua"] = "" }))
+  end)
+
+  it("are left alone when they name another module", function()
+    for _, line in ipairs({
+      'require("a.bc")',
+      'require("xa.b")',
+      'require("a-b")',
+      'require("aXb")',
+      'require("x.a.b")',
+      'require("a.b" .. suffix)',
+      'local s = "a.b"',
+      [[requires("a.b")]],
+    }) do
+      assert.equals(line, after(line, "lua/a/b.lua", "lua/a/c.lua"))
+    end
+  end)
+end)
