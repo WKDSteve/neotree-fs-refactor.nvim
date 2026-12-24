@@ -21,6 +21,34 @@ local SKIP_DIRS = {
   build = true,
 }
 
+--- Whether `ignore_patterns` covers a path. Read like a .gitignore: a pattern
+--- without a slash holds for a name at any depth, one with a slash starts at
+--- the project root, and what lies below an ignored directory is ignored.
+---@param root string Project root
+---@param path string
+---@param config Neotree.FSRefactor.Config?
+---@return boolean
+function M.is_ignored(root, path, config)
+  local patterns = config and config.ignore_patterns or {}
+  root, path = path_util.normalize(root), path_util.normalize(path)
+  if #patterns == 0 or not vim.startswith(path, root .. "/") then return false end
+
+  local names = vim.split(path:sub(#root + 2), "/", { plain = true })
+  for _, pattern in ipairs(patterns) do
+    local glob = pattern:gsub("/+$", "")
+    local anchored = glob:find("/", 1, true) ~= nil
+    local ok, matcher = pcall(vim.glob.to_lpeg, (glob:gsub("^/", "")))
+    if ok then
+      for i, name in ipairs(names) do
+        if matcher:match(anchored and table.concat(names, "/", 1, i) or name) then return true end
+      end
+    else
+      logger.warn("Invalid pattern in ignore_patterns: " .. pattern)
+    end
+  end
+  return false
+end
+
 --- `require("a/b")` names the same module as `require("a.b")`, and a/b/init.lua is `require("a.b")`.
 ---@param module string?
 ---@return string[]?
@@ -79,7 +107,8 @@ local function scan_with_rg(root, needles, exts)
   end
   for dir in pairs(SKIP_DIRS) do
     cmd[#cmd + 1] = "-g"
-    cmd[#cmd + 1] = "!" .. dir .. "/*"
+    -- Without a slash: at any depth, as in the walk below ("dir/*" is only the one in the root)
+    cmd[#cmd + 1] = "!" .. dir
   end
   for _, needle in ipairs(needles) do
     cmd[#cmd + 1] = "-e"
@@ -166,12 +195,14 @@ function M.find_files_with_references(cwd, target_path, config)
     return {}
   end
 
+  local files
   if vim.fn.executable("rg") == 1 then
-    return scan_with_rg(cwd, needles, exts)
+    files = scan_with_rg(cwd, needles, exts)
+  else
+    logger.debug("ripgrep not found, using pure-Lua directory walk")
+    files = scan_with_lua_walk(cwd, needles, exts, config and config.max_file_size or (1024 * 1024))
   end
-
-  logger.debug("ripgrep not found, using pure-Lua directory walk")
-  return scan_with_lua_walk(cwd, needles, exts, config and config.max_file_size or (1024 * 1024))
+  return vim.tbl_filter(function(file) return not M.is_ignored(cwd, file, config) end, files)
 end
 
 return M

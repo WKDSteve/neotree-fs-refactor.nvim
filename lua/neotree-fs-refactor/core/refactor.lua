@@ -215,6 +215,7 @@ end
 ---@return table stats Statistics {count: number, lines: number}
 local function update_buffers(old_path, new_path, config)
 	local stats = { count = 0, lines = 0 }
+	local cwd = fn.getcwd()
 
 	for _, bufnr in ipairs(api.nvim_list_bufs()) do
 		if api.nvim_buf_is_loaded(bufnr) and api.nvim_get_option_value("modifiable", { buf = bufnr }) then
@@ -222,7 +223,7 @@ local function update_buffers(old_path, new_path, config)
 			local ft = api.nvim_get_option_value("filetype", { buf = bufnr })
 
 			-- Skip if filetype not in config
-			if config.file_types[ft] and buf_path ~= "" then
+			if config.file_types[ft] and buf_path ~= "" and not scanner.is_ignored(cwd, buf_path, config) then
 				local lines = api.nvim_buf_get_lines(bufnr, 0, -1, false)
 				local changed_lines = {}
 				local changes_made = false
