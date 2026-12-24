@@ -8,7 +8,7 @@ local scanner = require("neotree-fs-refactor.utils.scanner")
 local path_utils = require("neotree-fs-refactor.utils.path")
 
 local M = {}
-local api, fn = vim.api, vim.fn
+local api, fn, uv = vim.api, vim.fn, vim.uv
 local str_fmt = string.format
 local fnamemodify = fn.fnamemodify
 local notify = require("neotree-fs-refactor.utils.notify")
@@ -216,6 +216,46 @@ local function update_buffers(old_path, new_path, config)
 	return stats
 end
 
+---Read a file as bytes
+---@param path string
+---@return string|nil content
+---@return string|nil err
+local function read_bytes(path)
+	local file, open_err = io.open(path, "rb")
+	if not file then
+		return nil, open_err
+	end
+	local content, read_err = file:read("*a")
+	file:close()
+	return content, read_err
+end
+
+---Replace the content of an existing file. It is overwritten in place, not
+---truncated first: links, owner and mode stay, and when the disk is full the
+---old content is still there to be put back.
+---@param path string
+---@param content string
+---@param old_content string
+---@return boolean ok
+---@return string|nil err
+local function write_bytes(path, content, old_content)
+	local fd, open_err = uv.fs_open(path, "r+", 0)
+	if not fd then
+		return false, open_err
+	end
+	local written, err = uv.fs_write(fd, content, 0)
+	local ok = written == #content
+	if ok then
+		ok, err = uv.fs_ftruncate(fd, #content)
+	end
+	if not ok then
+		uv.fs_write(fd, old_content, 0)
+		uv.fs_ftruncate(fd, #old_content)
+	end
+	uv.fs_close(fd)
+	return ok == true, not ok and (err or "short write") or nil
+end
+
 ---Update a file on disk
 ---@param file_path string Path to file
 ---@param old_path string Original path to replace
@@ -228,38 +268,27 @@ local function update_file_on_disk(file_path, old_path, new_path, config)
 		return 0
 	end
 
-	-- vim.fn.readfile/writefile (not raw io.open) on purpose: binary-safe and
-	-- consistent line-ending handling regardless of platform, rather than
-	-- relying on Lua's implicit C-runtime text-mode newline translation.
-	local ok, lines = pcall(vim.fn.readfile, file_path)
-
-	if not ok or not lines then
+	-- As bytes, not with vim.fn.readfile/writefile: those drop the CR of every
+	-- line and the BOM, and add a newline at the end of a file without one.
+	local content = read_bytes(file_path)
+	if not content then
 		return 0
 	end
 
-	local changed_lines = {}
-	local changes_made = false
+	local bom = content:sub(1, 3) == "\239\187\191" and content:sub(1, 3) or ""
+	local lines = vim.split(content:sub(#bom + 1), "\n", { plain = true })
+	local changed = 0
 
 	for i, line in ipairs(lines) do
 		local new_line = replace_path_in_line(line, old_path, new_path, ft, file_path)
 		if new_line ~= line then
-			changed_lines[i] = new_line
-			changes_made = true
+			lines[i] = new_line
+			changed = changed + 1
 		end
 	end
 
-	if changes_made then
-		-- Apply changes
-		for line_nr, new_content in pairs(changed_lines) do
-			lines[line_nr] = new_content
-		end
-
-		-- Write back to file
-		local write_ok = pcall(vim.fn.writefile, lines, file_path)
-
-		if write_ok then
-			return vim.tbl_count(changed_lines)
-		end
+	if changed > 0 and write_bytes(file_path, bom .. table.concat(lines, "\n"), content) then
+		return changed
 	end
 
 	return 0
