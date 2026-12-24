@@ -85,4 +85,27 @@ describe("project scan", function()
       assert.equals(NEW, F.read(dir .. "/x.lua"), scanner)
     end)
   end)
+
+  it("uses what ripgrep found although it could not read everything", function()
+    if #SCANNERS == 1 then
+      print("n/a  ripgrep is not installed")
+      return
+    end
+    local dir = F.project({ ["lua/a/b.lua"] = "", ["x.lua"] = REF })
+    local system = vim.system
+    vim.system = function(cmd, opts)
+      local result = system(cmd, opts):wait()
+      -- what it answers for a project with one directory it may not enter
+      result.code, result.stderr = 2, "rg: ./secret: Permission denied (os error 13)\n"
+      return {
+        wait = function()
+          return result
+        end,
+      }
+    end
+    F.rename("lua/a/b.lua", "lua/a/c.lua")
+    vim.system = system
+    assert.equals(NEW, F.read(dir .. "/x.lua"))
+    assert.is_true(F.said():find("Permission denied", 1, true) ~= nil, F.said())
+  end)
 end)

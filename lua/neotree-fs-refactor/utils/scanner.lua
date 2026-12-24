@@ -122,9 +122,10 @@ local function scan_with_rg(root, needles, exts, max_file_size)
   -- Argv form (no shell in between): nothing to quote/escape, and no
   -- dependency on &shell being cmd.exe-compatible.
   local result = vim.system(cmd, { text = true }):wait()
-  if result.code > 1 then -- rg: 0 = matches, 1 = no matches, >1 = error
-    logger.warn("ripgrep exited with code " .. tostring(result.code))
-    return {}
+  if result.code > 1 then
+    -- rg: 0 = matches, 1 = no matches, 2 = error. That includes a single
+    -- directory it may not enter; what it found elsewhere still counts.
+    logger.warn(("ripgrep exited with code %d: %s"):format(result.code, vim.trim(result.stderr or "")))
   end
 
   local files = {}
