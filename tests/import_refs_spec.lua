@@ -26,6 +26,20 @@ describe("python references", function()
     )
   end)
 
+  it("stay, with a warning, when no import can name the new path", function()
+    local outside = F.dir({}) .. "/u.py"
+    for _, new in ipairs({ outside, "pkg/my-u.py", "pkg/u.v2.py", "pkg/2u.py" }) do
+      assert.equals("from pkg.u import a\n", after("x.py", "from pkg.u import a\n", "pkg/u.py", new))
+      assert.is_true(F.said():find("1 file(s) still reference pkg/u.py", 1, true) ~= nil, F.said())
+    end
+  end)
+
+  it("are not mixed up with a project whose path only starts the same", function()
+    local dir = F.project({ ["pkg/u.py"] = "", ["x.py"] = "from pkg.u import a\n" })
+    F.rename("pkg/u.py", dir .. "2/pkg/u.py")
+    assert.equals("from pkg.u import a\n", F.read(dir .. "/x.py"))
+  end)
+
   it("keep the spacing and what follows", function()
     assert.equals(
       "from  pkg.v  import  a\nimport pkg.v as u, os\nimport pkg.uu\n",

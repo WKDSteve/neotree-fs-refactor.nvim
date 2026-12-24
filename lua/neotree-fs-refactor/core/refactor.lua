@@ -35,13 +35,13 @@ end
 ---@param new_path string|nil nil: deleted
 ---@return (fun(name: string): string|nil)|nil rename New name of a required (dotted) one, nil when it is not affected
 local function lua_module_rename(old_path, new_path)
-	local old_module = path_utils.file_to_module(old_path)
-	local new_module = new_path and path_utils.file_to_module(new_path) or not new_path and GONE
+	local directory = is_directory(old_path, new_path)
+	local old_module = path_utils.require_name(old_path, directory)
+	local new_module = new_path and path_utils.require_name(new_path, directory) or not new_path and GONE
 	if not old_module or not new_module then
 		return nil
 	end
 
-	local directory = is_directory(old_path, new_path)
 	-- "foo" is lua/foo.lua before it is lua/foo/init.lua: when that file is
 	-- there, renaming the directory lua/foo does not concern require("foo").
 	local exact = not (directory and uv.fs_stat(old_path .. ".lua"))
@@ -359,6 +359,36 @@ local function refers_to(file_path, target_path, config)
 	return false
 end
 
+---Whether a rename takes the name away that a path was required or imported by
+---@param old_path string
+---@param new_path string
+---@return boolean
+local function loses_its_name(old_path, new_path)
+	local directory = is_directory(old_path, new_path)
+	if path_utils.require_name(old_path, directory) then
+		return path_utils.require_name(new_path, directory) == nil
+	end
+	return path_utils.path_to_python_module(old_path) ~= nil and path_utils.path_to_python_module(new_path) == nil
+end
+
+---Warn about the project files that refer to a path
+---@param path string
+---@param config Neotree.FSRefactor.Config Configuration
+---@param message string Format with the number of files and the path
+local function warn_of_references(path, config, message)
+	local files = vim.tbl_filter(function(file_path)
+		return refers_to(file_path, path, config)
+	end, scanner.find_files_with_references(fn.getcwd(), path, config))
+	if #files == 0 then
+		return
+	end
+
+	local names = vim.tbl_map(function(file_path)
+		return "  " .. fnamemodify(file_path, ":~:.")
+	end, files)
+	notify.warn(str_fmt(message, #files, fnamemodify(path, ":~:.")) .. "\n" .. table.concat(names, "\n"))
+end
+
 ---Update references when a file is renamed
 ---@param old_path string Original file path
 ---@param new_path string New file path
@@ -393,6 +423,13 @@ function M.rename_references(old_path, new_path, config)
 			new_module
 		)
 	)
+
+	-- Moved out of lua/, or renamed to "b.old.lua" or "my-mod.py": there is no
+	-- name to write into the references, so they stay as they are.
+	if loses_its_name(old_path, new_path) then
+		warn_of_references(old_path, config, "%d file(s) still reference %s, and its new path cannot be required")
+		return true, result
+	end
 
 	-- Step 1: Update open buffers first
 	local buf_stats = update_buffers(old_path, new_path, config)
@@ -452,24 +489,11 @@ function M.delete_references(deleted_path, config)
 	deleted_path = path_utils.normalize(deleted_path)
 
 	-- Find all references to deleted file
-	local cwd = fn.getcwd()
-	local files = vim.tbl_filter(function(file_path)
-		return refers_to(file_path, deleted_path, config)
-	end, scanner.find_files_with_references(cwd, deleted_path, config))
-
-	if #files > 0 then
-		local names = vim.tbl_map(function(file_path)
-			return "  " .. fnamemodify(file_path, ":~:.")
-		end, files)
-		notify.warn(
-			str_fmt(
-				"[neotree-fs-refactor] Warning: %d file(s) still reference deleted file: %s\n%s",
-				#files,
-				fnamemodify(deleted_path, ":~:."),
-				table.concat(names, "\n")
-			)
-		)
-	end
+	warn_of_references(
+		deleted_path,
+		config,
+		"[neotree-fs-refactor] Warning: %d file(s) still reference deleted file: %s"
+	)
 
 	return true, result
 end

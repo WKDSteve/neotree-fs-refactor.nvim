@@ -57,6 +57,22 @@ function M.file_to_module(file_path)
   return module_path ~= "" and module_path or nil
 end
 
+--- The name `require()` finds a path by, or nil when there is none: it has to
+--- lie below a lua/ directory, a file has to end in ".lua", and a further dot
+--- in the path cannot be told from a directory ("lua/foo/bar.old.lua").
+---@param path string
+---@param is_directory boolean
+---@return string|nil module
+function M.require_name(path, is_directory)
+  local normalized = M.normalize(path)
+  local rel = normalized:match(".*/lua/(.+)$") or normalized:match("^lua/(.+)$")
+  if rel and not is_directory then
+    rel = rel:match("^(.+)%.lua$")
+  end
+  if not rel or rel:find(".", 1, true) then return nil end
+  return (rel:gsub("/", "."))
+end
+
 --- Convert Lua module path to file path
 --- Example: "testfs.rem.da" -> "lua/testfs/rem/da.lua"
 ---@param module_path string Module path
@@ -172,17 +188,23 @@ end
 --- Example: "/proj/pkg/util/shared.py" with root "/proj" -> "pkg.util.shared"
 ---@param file_path string Absolute file path
 ---@param root? string Project root to resolve against (default: cwd)
----@return string|nil module Module path, or nil if not a .py file
+---@return string|nil module Module path, or nil if no import can name it (no .py file, outside of `root`,
+---                         "my-mod.py")
 function M.path_to_python_module(file_path, root)
   if not file_path or not file_path:match("%.py$") then return nil end
 
   root = M.normalize(root or vim.fn.getcwd())
   local rel = M.normalize(file_path)
-  if rel:sub(1, #root) == root then
-    rel = rel:sub(#root + 1):gsub("^/", "")
+  if vim.startswith(rel, root .. "/") then
+    rel = rel:sub(#root + 2)
+  elseif M.is_absolute(rel) then
+    return nil
   end
 
   rel = rel:gsub("%.py$", ""):gsub("/__init__$", "")
+  for part in vim.gsplit(rel, "/", { plain = true }) do
+    if not part:match("^[%a_\128-\255][%w_\128-\255]*$") then return nil end
+  end
   local module_path = rel:gsub("/", ".")
   return module_path ~= "" and module_path or nil
 end

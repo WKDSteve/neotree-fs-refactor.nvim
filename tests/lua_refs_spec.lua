@@ -78,6 +78,15 @@ describe("lua references", function()
     assert.equals('require("foo")', after('require("foo")', "lua/foo/init.lua", "lua/foo/core.lua", { ["lua/foo.lua"] = "" }))
   end)
 
+  it("stay, with a warning, when no require() can name the new path", function()
+    for _, new in ipairs({ "attic/b.lua", "lua/a/b.lua.bak", "lua/a/b.old.lua", "lua/a.old/b.lua" }) do
+      assert.equals('require("a.b")', after('require("a.b")', "lua/a/b.lua", new))
+      assert.is_true(F.said():find("1 file(s) still reference lua/a/b.lua", 1, true) ~= nil, F.said())
+      assert.is_true(F.said():find("x.lua", 1, true) ~= nil, F.said())
+    end
+    assert.equals('require("a.b")', after('require("a.b")', "lua/a", "lua/a.old", { ["lua/a/b.lua"] = "" }))
+  end)
+
   it("are left alone when they name another module", function()
     for _, line in ipairs({
       'require("a.bc")',
