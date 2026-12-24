@@ -98,9 +98,11 @@ end
 ---@param root string
 ---@param needles string[]
 ---@param exts string[]
+---@param max_file_size number
 ---@return string[]
-local function scan_with_rg(root, needles, exts)
+local function scan_with_rg(root, needles, exts, max_file_size)
   local cmd = { "rg", "--files-with-matches", "--fixed-strings", "--color=never" }
+  cmd[#cmd + 1] = ("--max-filesize=%d"):format(max_file_size)
   for _, ext in ipairs(exts) do
     cmd[#cmd + 1] = "-g"
     cmd[#cmd + 1] = "*." .. ext
@@ -195,12 +197,13 @@ function M.find_files_with_references(cwd, target_path, config)
     return {}
   end
 
+  local max_file_size = config and config.max_file_size or (1024 * 1024)
   local files
   if vim.fn.executable("rg") == 1 then
-    files = scan_with_rg(cwd, needles, exts)
+    files = scan_with_rg(cwd, needles, exts, max_file_size)
   else
     logger.debug("ripgrep not found, using pure-Lua directory walk")
-    files = scan_with_lua_walk(cwd, needles, exts, config and config.max_file_size or (1024 * 1024))
+    files = scan_with_lua_walk(cwd, needles, exts, max_file_size)
   end
   return vim.tbl_filter(function(file) return not M.is_ignored(cwd, file, config) end, files)
 end
