@@ -4,6 +4,7 @@
 local F = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/fixture.lua")
 
 local REF = 'local b = require("a.b")\n'
+local NEW = 'local b = require("a.c")\n'
 
 -- Both scanners have to agree: ripgrep, and the directory walk used without it.
 local SCANNERS = vim.fn.executable("rg") == 1 and { "rg", "walk" } or { "walk" }
@@ -34,6 +35,44 @@ describe("project scan", function()
       local dir = F.project({ ["lua/a/b.lua"] = "return {}\n", ["x.lua"] = REF })
       F.rename("lua/a/b.lua", "lua/a/c.lua", { file_types = { lua = false } })
       assert.equals(REF, F.read(dir .. "/x.lua"), scanner)
+    end)
+  end)
+
+  it("leaves alone what ignore_patterns names", function()
+    local cases = {
+      { "vendor/**", "vendor/deep/x.lua" },
+      { "vendor", "sub/vendor/x.lua" },
+      { "**/vendor/", "sub/vendor/x.lua" },
+      { "*.gen.lua", "sub/x.gen.lua" },
+      { "sub/*.lua", "sub/x.lua" },
+    }
+    each_scanner(function(scanner)
+      for _, case in ipairs(cases) do
+        local pattern, path = case[1], case[2]
+        local dir = F.project({ ["lua/a/b.lua"] = "", [path] = REF, ["x.lua"] = REF, ["other/vendored.lua"] = REF })
+        F.rename("lua/a/b.lua", "lua/a/c.lua", { ignore_patterns = { pattern } })
+        assert.equals(REF, F.read(dir .. "/" .. path), scanner .. " " .. pattern)
+        assert.equals(NEW, F.read(dir .. "/x.lua"), scanner .. " " .. pattern)
+        assert.equals(NEW, F.read(dir .. "/other/vendored.lua"), scanner .. " " .. pattern)
+      end
+    end)
+  end)
+
+  it("leaves an ignored file alone in an open buffer, too", function()
+    local dir = F.project({ ["lua/a/b.lua"] = "", ["vendor/x.lua"] = REF })
+    local buf = F.open(dir .. "/vendor/x.lua")
+    vim.bo[buf].filetype = "lua"
+    F.rename("lua/a/b.lua", "lua/a/c.lua", { ignore_patterns = { "vendor/**" } })
+    assert.equals('local b = require("a.b")', F.text(buf))
+  end)
+
+  it("never enters node_modules, however deep", function()
+    each_scanner(function(scanner)
+      local text = 'import a from "../../../u"\n'
+      local dir = F.project({ ["u.ts"] = "", ["pkg/node_modules/q/x.ts"] = text, ["x.ts"] = 'import a from "./u"\n' })
+      F.rename("u.ts", "v.ts")
+      assert.equals(text, F.read(dir .. "/pkg/node_modules/q/x.ts"), scanner)
+      assert.equals('import a from "./v"\n', F.read(dir .. "/x.ts"), scanner)
     end)
   end)
 end)
