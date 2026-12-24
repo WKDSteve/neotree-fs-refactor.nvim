@@ -207,6 +207,9 @@ local function update_buffers(old_path, new_path, config)
 						api.nvim_buf_call(bufnr, function()
 							vim.cmd("silent! write")
 						end)
+						if api.nvim_get_option_value("modified", { buf = bufnr }) then
+							notify.warn(str_fmt("Not saved: %s", fnamemodify(buf_path, ":~:.")))
+						end
 					end
 				end
 			end
@@ -262,6 +265,7 @@ end
 ---@param new_path string New path
 ---@param config Neotree.FSRefactor.Config Configuration
 ---@return number lines_changed Number of lines changed
+---@return string|nil err Why a file with references was not updated
 local function update_file_on_disk(file_path, old_path, new_path, config)
 	local ft = path_utils.get_filetype_from_extension(file_path)
 	if not config.file_types[ft] then
@@ -270,9 +274,9 @@ local function update_file_on_disk(file_path, old_path, new_path, config)
 
 	-- As bytes, not with vim.fn.readfile/writefile: those drop the CR of every
 	-- line and the BOM, and add a newline at the end of a file without one.
-	local content = read_bytes(file_path)
+	local content, read_err = read_bytes(file_path)
 	if not content then
-		return 0
+		return 0, read_err or "cannot be read"
 	end
 
 	local bom = content:sub(1, 3) == "\239\187\191" and content:sub(1, 3) or ""
@@ -287,11 +291,14 @@ local function update_file_on_disk(file_path, old_path, new_path, config)
 		end
 	end
 
-	if changed > 0 and write_bytes(file_path, bom .. table.concat(lines, "\n"), content) then
-		return changed
+	if changed == 0 then
+		return 0
 	end
-
-	return 0
+	local ok, write_err = write_bytes(file_path, bom .. table.concat(lines, "\n"), content)
+	if not ok then
+		return 0, write_err
+	end
+	return changed
 end
 
 ---Update references when a file is renamed
@@ -344,7 +351,10 @@ function M.rename_references(old_path, new_path, config)
 		-- Skip if already open in buffer (already handled)
 		local bufnr = fn.bufnr(file_path)
 		if bufnr == -1 or not api.nvim_buf_is_loaded(bufnr) then
-			local changed = update_file_on_disk(file_path, old_path, new_path, config)
+			local changed, err = update_file_on_disk(file_path, old_path, new_path, config)
+			if err then
+				notify.warn(str_fmt("Not updated: %s (%s)", fnamemodify(file_path, ":~:."), err))
+			end
 			if changed > 0 then
 				result.files_changed = result.files_changed + 1
 				result.lines_changed = result.lines_changed + changed
