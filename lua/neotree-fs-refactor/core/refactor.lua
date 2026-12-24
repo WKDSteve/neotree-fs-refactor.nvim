@@ -17,6 +17,11 @@ local notify = require("neotree-fs-refactor.utils.notify")
 ---the question whether a line refers to it is left. No line contains it.
 local GONE = "\1"
 
+---The project of the rename being worked on. Set by every entry point: a rename
+---that had to wait for an answer may run after the working directory changed.
+---@type string
+local root = fn.getcwd()
+
 ---Whether a rename is one of a directory. It has usually happened already, so
 ---the new path is asked first; a deleted path has only its name left.
 ---@param old_path string
@@ -145,8 +150,8 @@ local function get_patterns_for_filetype(filetype, ref_file)
 		-- Python import patterns
 		table.insert(patterns, {
 			replacer = function(line, old_path, new_path)
-				local old_module = path_utils.path_to_python_module(old_path)
-				local new_module = new_path and path_utils.path_to_python_module(new_path) or not new_path and GONE
+				local old_module = path_utils.path_to_python_module(old_path, root)
+				local new_module = new_path and path_utils.path_to_python_module(new_path, root) or not new_path and GONE
 
 				if not old_module or not new_module or old_module == "" or new_module == "" then
 					return line
@@ -198,10 +203,6 @@ local function replace_path_in_line(line, old_path, new_path, filetype, ref_file
     local result = pattern_info.replacer(modified, old_path, new_path)
     if result ~= modified then
       modified = result
-      -- Log for debugging
-      if new_path then
-        notify.debug(string.format("[DEBUG] Replaced in line:\n  Old: %s\n  New: %s", line, modified))
-      end
     end
   end
 
@@ -226,14 +227,51 @@ local function is_file_buffer(bufnr)
 		and api.nvim_get_option_value("buftype", { buf = bufnr }) == ""
 end
 
----Update all loaded buffers containing references
+---The lines of a text a rename changes
+---@param lines string[]
+---@param old_path string
+---@param new_path string
+---@param ft string
+---@param ref_file string
+---@return Neotree.FSRefactor.Change[]
+local function find_changes(lines, old_path, new_path, ft, ref_file)
+	local changes = {}
+	for row, line in ipairs(lines) do
+		local new_line = replace_path_in_line(line, old_path, new_path, ft, ref_file)
+		if new_line ~= line then
+			-- Without the CR of a CRLF file: a buffer on the same file has none
+			changes[#changes + 1] = { row = row, old = (line:gsub("\r$", "")), new = (new_line:gsub("\r$", "")) }
+		end
+	end
+	return changes
+end
+
+---Put changes into a text, provided every line still is what it was when the
+---changes were worked out. Whatever else has changed since stays.
+---@param lines string[] Modified in place
+---@param changes Neotree.FSRefactor.Change[]
+---@return boolean ok
+local function put_changes(lines, changes)
+	for _, change in ipairs(changes) do
+		local line = lines[change.row]
+		if not line or line:gsub("\r$", "") ~= change.old then
+			return false
+		end
+	end
+	for _, change in ipairs(changes) do
+		lines[change.row] = change.new .. (lines[change.row]:match("\r$") or "")
+	end
+	return true
+end
+
+---What a rename changes in the loaded buffers
 ---@param old_path string Original path
 ---@param new_path string New path
 ---@param config Neotree.FSRefactor.Config Configuration
----@return table stats Statistics {count: number, lines: number}, and `seen`: file_key of every buffer looked at
-local function update_buffers(old_path, new_path, config)
-	local stats = { count = 0, lines = 0, seen = {} }
-	local cwd = fn.getcwd()
+---@return Neotree.FSRefactor.Entry[] entries
+---@return table<string, boolean> seen file_key of every buffer looked at
+local function plan_buffers(old_path, new_path, config)
+	local entries, seen = {}, {}
 
 	for _, bufnr in ipairs(api.nvim_list_bufs()) do
 		if
@@ -247,46 +285,20 @@ local function update_buffers(old_path, new_path, config)
 				-- Loaded without filetype detection, by bufload() for example
 				ft = path_utils.get_filetype_from_extension(buf_path)
 			end
-			stats.seen[file_key(buf_path)] = true
+			seen[file_key(buf_path)] = true
 
 			-- Skip if filetype not in config
-			if config.file_types[ft] and not scanner.is_ignored(cwd, buf_path, config) then
+			if config.file_types[ft] and not scanner.is_ignored(root, buf_path, config) then
 				local lines = api.nvim_buf_get_lines(bufnr, 0, -1, false)
-				local changed_lines = {}
-				local changes_made = false
-
-				for i, line in ipairs(lines) do
-					local new_line = replace_path_in_line(line, old_path, new_path, ft, buf_path)
-					if new_line ~= line then
-						changed_lines[i] = new_line
-						changes_made = true
-						stats.lines = stats.lines + 1
-					end
-				end
-
-				if changes_made then
-					-- Apply changes
-					for line_nr, new_content in pairs(changed_lines) do
-						api.nvim_buf_set_lines(bufnr, line_nr - 1, line_nr, false, { new_content })
-					end
-
-					stats.count = stats.count + 1
-
-					-- Auto-save if configured
-					if config.auto_save then
-						api.nvim_buf_call(bufnr, function()
-							vim.cmd("silent! write")
-						end)
-						if api.nvim_get_option_value("modified", { buf = bufnr }) then
-							notify.warn(str_fmt("Not saved: %s", fnamemodify(buf_path, ":~:.")))
-						end
-					end
+				local changes = find_changes(lines, old_path, new_path, ft, buf_path)
+				if #changes > 0 then
+					entries[#entries + 1] = { path = buf_path, buffer = true, changes = changes }
 				end
 			end
 		end
 	end
 
-	return stats
+	return entries, seen
 end
 
 ---Read a file as bytes
@@ -329,46 +341,106 @@ local function write_bytes(path, content, old_content)
 	return ok == true, not ok and (err or "short write") or nil
 end
 
----Update a file on disk
+---Split the content of a file into lines. As bytes, not with
+---vim.fn.readfile/writefile: those drop the CR of every line and the BOM, and
+---add a newline at the end of a file without one.
+---@param content string
+---@return string[] lines
+---@return string bom
+local function split_lines(content)
+	local bom = content:sub(1, 3) == "\239\187\191" and content:sub(1, 3) or ""
+	return vim.split(content:sub(#bom + 1), "\n", { plain = true }), bom
+end
+
+---What a rename changes in a file on disk
 ---@param file_path string Path to file
 ---@param old_path string Original path to replace
 ---@param new_path string New path
 ---@param config Neotree.FSRefactor.Config Configuration
----@return number lines_changed Number of lines changed
----@return string|nil err Why a file with references was not updated
-local function update_file_on_disk(file_path, old_path, new_path, config)
+---@return Neotree.FSRefactor.Entry|nil entry
+---@return string|nil err Why the file could not be looked at
+local function plan_file(file_path, old_path, new_path, config)
 	local ft = path_utils.get_filetype_from_extension(file_path)
 	if not config.file_types[ft] then
-		return 0
+		return nil
 	end
-
-	-- As bytes, not with vim.fn.readfile/writefile: those drop the CR of every
-	-- line and the BOM, and add a newline at the end of a file without one.
 	local content, read_err = read_bytes(file_path)
 	if not content then
-		return 0, read_err or "cannot be read"
+		return nil, read_err or "cannot be read"
 	end
+	local changes = find_changes(split_lines(content), old_path, new_path, ft, file_path)
+	return #changes > 0 and { path = file_path, buffer = false, changes = changes } or nil
+end
 
-	local bom = content:sub(1, 3) == "\239\187\191" and content:sub(1, 3) or ""
-	local lines = vim.split(content:sub(#bom + 1), "\n", { plain = true })
-	local changed = 0
+local CHANGED = "changed in the meantime"
 
+---@param entry Neotree.FSRefactor.Entry
+---@return string|nil err Why the file was not updated
+local function apply_to_file(entry)
+	local content, read_err = read_bytes(entry.path)
+	if not content then
+		return read_err or "cannot be read"
+	end
+	local lines, bom = split_lines(content)
+	if not put_changes(lines, entry.changes) then
+		return CHANGED
+	end
+	local ok, write_err = write_bytes(entry.path, bom .. table.concat(lines, "\n"), content)
+	return not ok and (write_err or "cannot be written") or nil
+end
+
+---Whether the text of a buffer is what its file contains. If it is not, saving
+---the buffer would write more than the references: unsaved changes of the user,
+---or an old state over what another program wrote.
+---@param bufnr integer
+---@return boolean
+local function is_saved(bufnr)
+	local bo = vim.bo[bufnr]
+	local content = not bo.modified and read_bytes(api.nvim_buf_get_name(bufnr))
+	if not content then
+		return false
+	end
+	local eol = ({ dos = "\r\n", mac = "\r" })[bo.fileformat] or "\n"
+	local lines = api.nvim_buf_get_lines(bufnr, 0, -1, false)
 	for i, line in ipairs(lines) do
-		local new_line = replace_path_in_line(line, old_path, new_path, ft, file_path)
-		if new_line ~= line then
-			lines[i] = new_line
-			changed = changed + 1
-		end
+		lines[i] = line:gsub("\n", "\0") -- how Neovim keeps a NUL
+	end
+	local text = (bo.bomb and "\239\187\191" or "") .. table.concat(lines, eol) .. (bo.endofline and eol or "")
+	if bo.fileencoding ~= "" and bo.fileencoding ~= "utf-8" then
+		text = vim.iconv(text, "utf-8", bo.fileencoding)
+	end
+	return text == content or (content == "" and #lines == 1 and lines[1] == "")
+end
+
+---@param bufnr integer
+---@param entry Neotree.FSRefactor.Entry
+---@param config Neotree.FSRefactor.Config Configuration
+---@return string|nil err Why the buffer was not updated
+local function apply_to_buffer(bufnr, entry, config)
+	if not put_changes(api.nvim_buf_get_lines(bufnr, 0, -1, false), entry.changes) then
+		return CHANGED
+	end
+	local save = config.auto_save and is_saved(bufnr)
+	for _, change in ipairs(entry.changes) do
+		api.nvim_buf_set_lines(bufnr, change.row - 1, change.row, false, { change.new })
 	end
 
-	if changed == 0 then
-		return 0
+	-- Auto-save if configured
+	if save then
+		api.nvim_buf_call(bufnr, function()
+			vim.cmd("silent! write")
+		end)
 	end
-	local ok, write_err = write_bytes(file_path, bom .. table.concat(lines, "\n"), content)
-	if not ok then
-		return 0, write_err
+	if config.auto_save and api.nvim_get_option_value("modified", { buf = bufnr }) then
+		notify.warn(
+			str_fmt(
+				"Not saved: %s (%s)",
+				fnamemodify(entry.path, ":~:."),
+				save and "cannot be written" or "it had other unsaved changes, or its file changed on disk"
+			)
+		)
 	end
-	return changed
+	return nil
 end
 
 ---Whether a file on disk refers to a path
@@ -396,7 +468,8 @@ local function loses_its_name(old_path, new_path)
 	if path_utils.require_name(old_path, directory) then
 		return path_utils.require_name(new_path, directory) == nil
 	end
-	return path_utils.path_to_python_module(old_path) ~= nil and path_utils.path_to_python_module(new_path) == nil
+	return path_utils.path_to_python_module(old_path, root) ~= nil
+		and path_utils.path_to_python_module(new_path, root) == nil
 end
 
 ---Warn about the project files that refer to a path
@@ -406,7 +479,7 @@ end
 local function warn_of_references(path, config, message)
 	local files = vim.tbl_filter(function(file_path)
 		return refers_to(file_path, path, config)
-	end, scanner.find_files_with_references(fn.getcwd(), path, config))
+	end, scanner.find_files_with_references(root, path, config))
 	if #files == 0 then
 		return
 	end
@@ -425,7 +498,7 @@ end
 ---@return boolean inside Whether it lies in the working directory
 local function in_cwd(path)
 	path = path_utils.normalize(path)
-	local cwd = path_utils.normalize(fn.getcwd())
+	local cwd = path_utils.normalize(root)
 	-- The path itself may be gone, its directory can be, too
 	local dir, rest = path, ""
 	while not uv.fs_stat(dir) and path_utils.parent(dir) ~= dir do
@@ -441,89 +514,132 @@ local function in_cwd(path)
 	return path, not path_utils.is_absolute(path)
 end
 
----Update references when a file is renamed
+---Work out what a rename changes, without changing anything. Warns about what
+---cannot be updated.
 ---@param old_path string Original file path
 ---@param new_path string New file path
 ---@param config Neotree.FSRefactor.Config Plugin configuration
----@return boolean success Whether the operation succeeded
----@return Neotree.FSRefactor.Result|nil result Refactoring statistics
-function M.rename_references(old_path, new_path, config)
-	local result = {
-		files_changed = 0,
-		lines_changed = 0,
-		buffers_updated = 0,
-	}
+---@param cwd string|nil Project (default: the working directory)
+---@return Neotree.FSRefactor.Plan
+function M.plan(old_path, new_path, config, cwd)
+	root = cwd or fn.getcwd()
 
 	-- Normalize paths
 	local inside
 	old_path, inside = in_cwd(old_path)
 	new_path = in_cwd(new_path)
 
+	---@type Neotree.FSRefactor.Plan
+	local plan = { old_path = old_path, new_path = new_path, entries = {}, candidates = 0, impossible = false }
 	if old_path == new_path then
-		return true, result
+		return plan
 	end
-
-	-- Debug logging
-	local old_module = path_utils.file_to_module(old_path)
-	local new_module = path_utils.file_to_module(new_path)
-
-	notify.info(
-		string.format(
-			"Refactoring:\n  File: %s → %s\n  Module: %s → %s",
-			vim.fn.fnamemodify(old_path, ":~:."),
-			vim.fn.fnamemodify(new_path, ":~:."),
-			old_module,
-			new_module
-		)
-	)
 
 	-- Moved out of lua/, or renamed to "b.old.lua" or "my-mod.py": there is no
 	-- name to write into the references, so they stay as they are.
 	if inside and loses_its_name(old_path, new_path) then
 		warn_of_references(old_path, config, "%d file(s) still reference %s, and its new path cannot be required")
-		return true, result
+		plan.impossible = true
+		return plan
 	end
 
-	-- Step 1: Update open buffers first
-	local buf_stats = update_buffers(old_path, new_path, config)
-	result.buffers_updated = buf_stats.count
-	result.lines_changed = result.lines_changed + buf_stats.lines
+	-- Open buffers first
+	local seen
+	plan.entries, seen = plan_buffers(old_path, new_path, config)
 
 	-- The project is the working directory. A module of another project is not
 	-- what is required here, even when it has the same name.
 	if not inside then
 		notify.warn(
-			str_fmt("%s is outside of the working directory: only open buffers were updated", fnamemodify(old_path, ":~:."))
+			str_fmt("%s is outside of the working directory: only open buffers are updated", fnamemodify(old_path, ":~:."))
 		)
-		return true, result
+		return plan
 	end
 
-	-- Step 2: Scan and update project files
-	local cwd = fn.getcwd()
-	local files = scanner.find_files_with_references(cwd, old_path, config)
-
-	notify.info(str_fmt("[neotree-fs-refactor] Found %d files with potential references", #files))
+	-- Then the project files
+	local files = scanner.find_files_with_references(root, old_path, config)
+	plan.candidates = #files
 
 	for _, file_path in ipairs(files) do
 		-- Skip if already open in buffer (already handled). Not fn.bufnr(): it
 		-- takes a pattern, "[x].lua" does not find itself and "x.lua" finds
 		-- "x.lua.bak".
-		if not buf_stats.seen[file_key(file_path)] then
-			local changed, err = update_file_on_disk(file_path, old_path, new_path, config)
+		if not seen[file_key(file_path)] then
+			local entry, err = plan_file(file_path, old_path, new_path, config)
 			if err then
 				notify.warn(str_fmt("Not updated: %s (%s)", fnamemodify(file_path, ":~:."), err))
 			end
-			if changed > 0 then
-				result.files_changed = result.files_changed + 1
-				result.lines_changed = result.lines_changed + changed
-				notify.debug(
-					str_fmt("[neotree-fs-refactor] Updated: %s (%d lines)", fnamemodify(file_path, ":~:."), changed)
-				)
-			end
+			plan.entries[#plan.entries + 1] = entry
 		end
 	end
 
-	return true, result
+	return plan
+end
+
+---Carry out a plan. A file is compared with the plan again: one that was
+---changed since, opened with unsaved changes, or cannot be written is left out
+---and named.
+---@param plan Neotree.FSRefactor.Plan
+---@param config Neotree.FSRefactor.Config Plugin configuration
+---@return Neotree.FSRefactor.Result
+function M.apply(plan, config)
+	local result = { files_changed = 0, lines_changed = 0, buffers_updated = 0 }
+
+	-- As it is now: a file of the plan may have been opened or closed since
+	local loaded = {}
+	for _, bufnr in ipairs(api.nvim_list_bufs()) do
+		if api.nvim_buf_is_loaded(bufnr) and is_file_buffer(bufnr) then
+			loaded[file_key(api.nvim_buf_get_name(bufnr))] = bufnr
+		end
+	end
+
+	for _, entry in ipairs(plan.entries) do
+		local bufnr = loaded[file_key(entry.path)]
+		local in_buffer = bufnr ~= nil and api.nvim_get_option_value("modifiable", { buf = bufnr })
+		local err
+		if in_buffer then
+			err = apply_to_buffer(bufnr, entry, config)
+		elseif bufnr and api.nvim_get_option_value("modified", { buf = bufnr }) then
+			err = "it has unsaved changes"
+		else
+			err = apply_to_file(entry)
+		end
+
+		if err then
+			notify.warn(str_fmt("Not updated: %s (%s)", fnamemodify(entry.path, ":~:."), err))
+		else
+			local count = in_buffer and "buffers_updated" or "files_changed"
+			result[count] = result[count] + 1
+			result.lines_changed = result.lines_changed + #entry.changes
+			notify.debug(
+				str_fmt("[neotree-fs-refactor] Updated: %s (%d lines)", fnamemodify(entry.path, ":~:."), #entry.changes)
+			)
+		end
+	end
+
+	return result
+end
+
+---Update references when a file is renamed, without asking (core.request asks)
+---@param old_path string Original file path
+---@param new_path string New file path
+---@param config Neotree.FSRefactor.Config Plugin configuration
+---@param cwd string|nil Project (default: the working directory)
+---@return boolean success Whether the operation succeeded
+---@return Neotree.FSRefactor.Result|nil result Refactoring statistics
+function M.rename_references(old_path, new_path, config, cwd)
+	notify.info(
+		string.format(
+			"Refactoring:\n  File: %s → %s\n  Module: %s → %s",
+			vim.fn.fnamemodify(old_path, ":~:."),
+			vim.fn.fnamemodify(new_path, ":~:."),
+			path_utils.file_to_module(old_path),
+			path_utils.file_to_module(new_path)
+		)
+	)
+	local plan = M.plan(old_path, new_path, config, cwd)
+	notify.info(str_fmt("[neotree-fs-refactor] Found %d files with potential references", plan.candidates))
+	return true, M.apply(plan, config)
 end
 
 ---Update references when a file is moved
@@ -540,9 +656,11 @@ end
 ---Handle references when a file is deleted
 ---@param deleted_path string Path to deleted file
 ---@param config Neotree.FSRefactor.Config Plugin configuration
+---@param cwd string|nil Project (default: the working directory)
 ---@return boolean success Whether the operation succeeded
 ---@return Neotree.FSRefactor.Result|nil result Refactoring statistics
-function M.delete_references(deleted_path, config)
+function M.delete_references(deleted_path, config, cwd)
+	root = cwd or fn.getcwd()
 	local result = {
 		files_changed = 0,
 		lines_changed = 0,

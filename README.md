@@ -12,7 +12,8 @@
 
 Automatic `require()`/`import` reference updates for Neo-tree file operations.
 Rename or move a file/directory in Neo-tree, and every reference to it
-elsewhere in your project — plus any open buffer — gets rewritten to match.
+elsewhere in your project — plus any open buffer — gets rewritten to match,
+once you have seen the changes and confirmed them.
 
 ## Features
 
@@ -72,7 +73,9 @@ shown here with its default:
 ```lua
 require("neotree-fs-refactor").setup({
   enabled = true,
+  confirm = true,              -- show the changes and ask first; false: change without asking
   auto_save = false,           -- save buffers after rewriting a reference in them
+                               -- (not one that had other unsaved changes)
   notify_on_refactor = true,   -- show a summary notification per rename
   ignore_patterns = {
     "node_modules/**", ".git/**", "dist/**", "build/**", "*.min.js",
@@ -92,12 +95,19 @@ require("neotree-fs-refactor").setup({
 
 ## Usage
 
-Rename or move a file/directory in Neo-tree — that's it. The plugin:
+Rename or move a file/directory in Neo-tree. The plugin:
 
-1. Updates any open buffer referencing the old path.
-2. Scans the project (ripgrep if available, otherwise a plain directory
-   walk) for files referencing the old path.
-3. Rewrites matching `require()`/`import` statements in those files.
+1. Looks for references to the old path in the open buffers and in the
+   project (ripgrep if available, otherwise a plain directory walk).
+2. Shows every file and line that would change, old and new, in a floating
+   window. `Y` changes them. `q`, `n`, `<Esc>`, `<CR>` or closing the window
+   cancels: the references stay as they are, and a message says so.
+3. Rewrites the matching `require()`/`import` statements. A line that was
+   changed since the preview is not overwritten: its file is left out and named.
+
+The file itself is renamed by Neo-tree before the question; cancelling does not
+undo that. Several renames in a row are asked about one after the other. Without
+a UI (`nvim --headless`) nothing is changed unless `confirm = false`.
 
 Deleting a file instead prints a warning listing any file that still
 references it, so you know what to go fix.
@@ -106,7 +116,8 @@ references it, so you know what to go fix.
 
 ```lua
 -- Manually trigger the same reference update Neo-tree triggers automatically
--- (useful for scripting, or wiring up a different file-tree plugin's rename event)
+-- (useful for scripting, or wiring up a different file-tree plugin's rename event).
+-- It asks first, too, unless confirm = false.
 require("neotree-fs-refactor").refactor(old_path, new_path)
 
 -- Same checks as :checkhealth neotree-fs-refactor

@@ -36,9 +36,10 @@ layout and data flow. In short:
 ```
 init.lua
   └─> core/event_handlers.lua   (subscribes to Neo-tree's own events)
-        └─> core/refactor.lua   (the actual reference rewriting)
-              └─> utils/scanner.lua   (finds candidate files: rg or pure-Lua walk)
-                    └─> utils/path.lua   (path <-> module-name conversions)
+        └─> core/request.lua    (one rename at a time; asks through ui/preview.lua)
+              └─> core/refactor.lua   (the actual reference rewriting: plan, then apply)
+                    └─> utils/scanner.lua   (finds candidate files: rg or pure-Lua walk)
+                          └─> utils/path.lua   (path <-> module-name conversions)
 ```
 
 There is exactly one implementation of the rename-handling logic — if you're
