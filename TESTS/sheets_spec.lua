@@ -1,7 +1,7 @@
--- tests/sheets_spec.lua -- the live checks of TESTS/sheets/*.sheet.lua (testing.sheet), run by the
+-- TESTS/sheets_spec.lua -- the live checks of TESTS/sheets/*.sheet.lua (testing.sheet), run by the
 -- RPC klicker in a child editor. Busted style on purpose: each sheet is its own case named
 -- `sheet:<id>`, the name `testing sheets report` finds the result by.
--- @cache-inputs TESTS/sheets/ tests/fixture.lua
+-- @cache-inputs TESTS/sheets/ TESTS/fixture.lua
 ---@diagnostic disable: undefined-global
 -- luacheck: read globals describe it
 

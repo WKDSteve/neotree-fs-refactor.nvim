@@ -140,7 +140,7 @@ See [`docs/ROADMAP.md`](docs/ROADMAP.md) for what's planned to address these.
 ## Testing
 
 ```bash
-tests/run_tests.sh
+TESTS/run_tests.sh
 ```
 
 Requires [plenary.nvim](https://github.com/nvim-lua/plenary.nvim) (installed

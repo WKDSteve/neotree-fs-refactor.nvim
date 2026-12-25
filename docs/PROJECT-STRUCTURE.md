@@ -256,7 +256,7 @@ end
 ### Unit Tests (Planned)
 
 ```
-tests/
+TESTS/
 ├── core/
 │   ├── refactor_spec.lua
 │   └── event_handlers_spec.lua
@@ -269,7 +269,7 @@ tests/
 ### Integration Tests (Planned)
 
 ```
-tests/integration/
+TESTS/integration/
 ├── rename_scenario_spec.lua
 ├── move_scenario_spec.lua
 └── delete_scenario_spec.lua

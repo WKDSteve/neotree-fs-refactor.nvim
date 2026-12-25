@@ -6,7 +6,7 @@ return {
   title = "neotree-fs-refactor: a rename shows what would change; Y changes it, every other way out does not",
   feature = "neotree-fs-refactor.preview",
   engine = "rpc",
-  minit = "tests/minimal_init.lua",
+  minit = "TESTS/minimal_init.lua",
   sizes = { { rows = 24, cols = 80 } },
   steps = {
     {
@@ -30,7 +30,7 @@ return {
           if h.event == event then h.handler(args) end
         end
       end
-      _G.F = dofile(vim.fn.getcwd() .. "/tests/fixture.lua")
+      _G.F = dofile(vim.fn.getcwd() .. "/TESTS/fixture.lua")
       _G.root = _G.F.project({
         ["lua/app/old.lua"] = "return {}\n",
         ["lua/app/gone.lua"] = "return {}\n",

@@ -7,13 +7,13 @@ Thanks for your interest in contributing.
 - Neovim >= 0.10
 - Git
 - [plenary.nvim](https://github.com/nvim-lua/plenary.nvim) (for running tests;
-  `tests/run_tests.sh` installs it automatically if missing)
+  `TESTS/run_tests.sh` installs it automatically if missing)
 - ripgrep (optional — a pure-Lua fallback covers its absence)
 
 ```bash
 git clone https://github.com/StefanBartl/neotree-fs-refactor.nvim
 cd neotree-fs-refactor.nvim
-tests/run_tests.sh
+TESTS/run_tests.sh
 ```
 
 Point your local Neovim config at the clone for manual testing:
@@ -62,11 +62,11 @@ was removed; don't reintroduce that pattern.
 ## Testing
 
 ```bash
-tests/run_tests.sh
+TESTS/run_tests.sh
 ```
 
-Add coverage in `tests/path_util_spec.lua` for pure path/string logic, or
-`tests/integration_spec.lua` for anything that goes through
+Add coverage in `TESTS/path_util_spec.lua` for pure path/string logic, or
+`TESTS/integration_spec.lua` for anything that goes through
 `core.refactor.rename_references` end to end (write fixture files to a real
 temp dir, rename on disk, assert the rewritten references — see the existing
 tests for the pattern, including the negative-control style test guarding
@@ -74,7 +74,7 @@ against over-matching a similarly-named-but-different module).
 
 ## Pull requests
 
-- Run `tests/run_tests.sh` and `:checkhealth neotree-fs-refactor` before
+- Run `TESTS/run_tests.sh` and `:checkhealth neotree-fs-refactor` before
   submitting.
 - Describe what changed and why; link an issue if there is one.
 - No license/CLA to sign — see the repository's licensing status directly if

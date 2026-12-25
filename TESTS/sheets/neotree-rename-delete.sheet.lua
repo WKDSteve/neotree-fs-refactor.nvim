@@ -22,7 +22,7 @@ return {
   title = "neotree-fs-refactor: r and d in the real neo-tree lead to the preview and to the report",
   feature = "neotree-fs-refactor.rename-delete",
   engine = "rpc",
-  minit = "tests/minimal_init.lua",
+  minit = "TESTS/minimal_init.lua",
   sizes = { { rows = 30, cols = 120 } },
   requires = {
     {
@@ -42,7 +42,7 @@ return {
         vim.opt.rtp:append(deps .. "/" .. name)
       end
       vim.cmd("runtime plugin/neo-tree.lua")
-      _G.F = dofile(vim.fn.getcwd() .. "/tests/fixture.lua")
+      _G.F = dofile(vim.fn.getcwd() .. "/TESTS/fixture.lua")
       _G.root = _G.F.project({
         ["lua/app/old.lua"] = "return {}\n",
         ["lua/app/gone.lua"] = "return {}\n",

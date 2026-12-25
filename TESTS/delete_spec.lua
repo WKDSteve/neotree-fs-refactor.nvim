@@ -1,5 +1,5 @@
 ---@diagnostic disable: undefined-global
--- tests/delete_spec.lua -- the warning after a file was deleted.
+-- TESTS/delete_spec.lua -- the warning after a file was deleted.
 
 local F = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/fixture.lua")
 local uv = vim.uv or vim.loop

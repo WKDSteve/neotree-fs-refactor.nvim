@@ -1,5 +1,5 @@
 ---@diagnostic disable: undefined-global
--- tests/failures_spec.lua -- a reference that could not be updated is named, not swallowed.
+-- TESTS/failures_spec.lua -- a reference that could not be updated is named, not swallowed.
 
 local F = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/fixture.lua")
 local uv = vim.uv or vim.loop

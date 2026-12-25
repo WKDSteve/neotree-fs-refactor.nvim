@@ -1,5 +1,5 @@
 ---@diagnostic disable: undefined-global
--- tests/lua_refs_spec.lua -- which require() calls a rename rewrites, and to what.
+-- TESTS/lua_refs_spec.lua -- which require() calls a rename rewrites, and to what.
 
 local F = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/fixture.lua")
 

@@ -4,6 +4,6 @@ std = "luajit"
 -- flag those field assignments as "setting a read-only field".
 globals = { "vim" }
 max_line_length = false
-files["tests/"] = { std = "+busted" }
+files["TESTS/"] = { std = "+busted" }
 -- A stand-in for LuaLS that declares luassert's `assert`.
-exclude_files = { "tests/@types.lua" }
+exclude_files = { "TESTS/@types.lua" }
