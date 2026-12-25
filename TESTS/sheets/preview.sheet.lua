@@ -42,7 +42,8 @@ return {
       _G.heard = function(part) return _G.F.said():find(part, 1, true) ~= nil end
       _G.asks = function(part)
         return vim.api.nvim_win_get_config(0).relative ~= ""
-          and table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n"):find(part, 1, true) ~= nil
+          -- paths are shown with the separator of the system
+          and table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n"):gsub("\\", "/"):find(part, 1, true) ~= nil
       end
       -- a rename or a move on disk, then the event
       _G.move = function(event, from, to)
