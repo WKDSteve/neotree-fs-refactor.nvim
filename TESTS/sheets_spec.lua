@@ -3,9 +3,16 @@
 -- `sheet:<id>`, the name `testing sheets report` finds the result by.
 -- @cache-inputs TESTS/sheets/ TESTS/fixture.lua
 ---@diagnostic disable: undefined-global
--- luacheck: read globals describe it
+-- luacheck: read globals describe it pending
 
-local sheet = require("testing.sheet")
+local ok, sheet = pcall(require, "testing.sheet")
+if not ok then
+  -- TESTS/run_tests.sh runs the specs on plenary.nvim alone; scripts/test.sh has testing.nvim and fails without it.
+  describe("test sheets", function()
+    pending("need testing.nvim (scripts/test.sh)", function() end)
+  end)
+  return
+end
 local this = vim.fs.normalize(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))
 local root = vim.fs.dirname(vim.fs.dirname(this))
 
