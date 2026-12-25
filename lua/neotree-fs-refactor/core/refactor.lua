@@ -222,7 +222,8 @@ end
 ---@param path string
 ---@return string
 local function file_key(path)
-  return vim.fs.normalize(uv.fs_realpath(path) or path)
+  -- A real path: a directory "$NAME" is not the one the variable names
+  return vim.fs.normalize(uv.fs_realpath(path) or path, { expand_env = false })
 end
 
 ---Whether a buffer shows a file: no scratch or preview buffer, and not a
