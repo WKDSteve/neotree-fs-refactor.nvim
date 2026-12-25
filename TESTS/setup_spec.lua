@@ -1,7 +1,8 @@
 ---@diagnostic disable: undefined-global
 -- TESTS/setup_spec.lua -- the plugin loads and setup() subscribes to neo-tree (a double: neo-tree is not needed).
 
-local EVENTS = { FILE_RENAMED = "file_renamed", FILE_MOVED = "file_moved", FILE_DELETED = "file_deleted" }
+local EVENTS =
+  { FILE_RENAMED = "file_renamed", FILE_MOVED = "file_moved", FILE_DELETED = "file_deleted" }
 
 describe("setup", function()
   local subscribed

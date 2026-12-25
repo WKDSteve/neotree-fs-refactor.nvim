@@ -47,13 +47,19 @@ describe("lua references", function()
   end)
 
   it("follow a directory whatever the submodule is called", function()
-    assert.equals('require("z.b-c.d")', after('require("a.b-c.d")', "lua/a", "lua/z", { ["lua/a/b-c/d.lua"] = "" }))
+    assert.equals(
+      'require("z.b-c.d")',
+      after('require("a.b-c.d")', "lua/a", "lua/z", { ["lua/a/b-c/d.lua"] = "" })
+    )
   end)
 
   it("to a submodule stay when only the file beside the directory is renamed", function()
     local files = { ["lua/foo/sub.lua"] = "" }
     local line = 'require("foo"); require("foo.sub")'
-    assert.equals('require("bar"); require("foo.sub")', after(line, "lua/foo.lua", "lua/bar.lua", files))
+    assert.equals(
+      'require("bar"); require("foo.sub")',
+      after(line, "lua/foo.lua", "lua/bar.lua", files)
+    )
   end)
 
   it("to the file stay when only the directory beside it is renamed", function()
@@ -72,19 +78,31 @@ describe("lua references", function()
       'require("bar"); require("bar.init"); require("foo.sub")',
       after(line, "lua/foo/init.lua", "lua/bar/init.lua")
     )
-    assert.equals('require("foo")', after('require("foo.core")', "lua/foo/core.lua", "lua/foo/init.lua"))
+    assert.equals(
+      'require("foo")',
+      after('require("foo.core")', "lua/foo/core.lua", "lua/foo/init.lua")
+    )
     assert.equals('require("foo")', after('require("foo")', "lua/foo.lua", "lua/foo/init.lua"))
     -- lua/foo.lua comes first: require("foo") is not the init.lua
-    assert.equals('require("foo")', after('require("foo")', "lua/foo/init.lua", "lua/foo/core.lua", { ["lua/foo.lua"] = "" }))
+    assert.equals(
+      'require("foo")',
+      after('require("foo")', "lua/foo/init.lua", "lua/foo/core.lua", { ["lua/foo.lua"] = "" })
+    )
   end)
 
   it("stay, with a warning, when no require() can name the new path", function()
     for _, new in ipairs({ "attic/b.lua", "lua/a/b.lua.bak", "lua/a/b.old.lua", "lua/a.old/b.lua" }) do
       assert.equals('require("a.b")', after('require("a.b")', "lua/a/b.lua", new))
-      assert.is_true(F.said():find("1 file(s) still reference lua/a/b.lua", 1, true) ~= nil, F.said())
+      assert.is_true(
+        F.said():find("1 file(s) still reference lua/a/b.lua", 1, true) ~= nil,
+        F.said()
+      )
       assert.is_true(F.said():find("x.lua", 1, true) ~= nil, F.said())
     end
-    assert.equals('require("a.b")', after('require("a.b")', "lua/a", "lua/a.old", { ["lua/a/b.lua"] = "" }))
+    assert.equals(
+      'require("a.b")',
+      after('require("a.b")', "lua/a", "lua/a.old", { ["lua/a/b.lua"] = "" })
+    )
   end)
 
   it("are left alone when they name another module", function()

@@ -29,7 +29,10 @@ describe("python references", function()
   it("stay, with a warning, when no import can name the new path", function()
     local outside = F.dir({}) .. "/u.py"
     for _, new in ipairs({ outside, "pkg/my-u.py", "pkg/u.v2.py", "pkg/2u.py" }) do
-      assert.equals("from pkg.u import a\n", after("x.py", "from pkg.u import a\n", "pkg/u.py", new))
+      assert.equals(
+        "from pkg.u import a\n",
+        after("x.py", "from pkg.u import a\n", "pkg/u.py", new)
+      )
       assert.is_true(F.said():find("1 file(s) still reference pkg/u.py", 1, true) ~= nil, F.said())
     end
   end)
@@ -43,7 +46,12 @@ describe("python references", function()
   it("keep the spacing and what follows", function()
     assert.equals(
       "from  pkg.v  import  a\nimport pkg.v as u, os\nimport pkg.uu\n",
-      after("x.py", "from  pkg.u  import  a\nimport pkg.u as u, os\nimport pkg.uu\n", "pkg/u.py", "pkg/v.py")
+      after(
+        "x.py",
+        "from  pkg.u  import  a\nimport pkg.u as u, os\nimport pkg.uu\n",
+        "pkg/u.py",
+        "pkg/v.py"
+      )
     )
   end)
 end)
@@ -52,12 +60,19 @@ describe("typescript references", function()
   after_each(F.done)
 
   it("take the new name literally", function()
-    assert.equals('import a from "./u%d"\n', after("x.ts", 'import a from "./u"\n', "u.ts", "u%d.ts"))
-    assert.equals("import './[id]-$x'\n", after("x.ts", "import './[a].b'\n", "[a].b.ts", "[id]-$x.ts"))
+    assert.equals(
+      'import a from "./u%d"\n',
+      after("x.ts", 'import a from "./u"\n', "u.ts", "u%d.ts")
+    )
+    assert.equals(
+      "import './[id]-$x'\n",
+      after("x.ts", "import './[a].b'\n", "[a].b.ts", "[id]-$x.ts")
+    )
   end)
 
   it("leave a longer path alone", function()
-    local text = 'import a from "./util/x"\nimport b from "./utils"\nimport c from "../util"\nimport d from "util"\n'
+    local text =
+      'import a from "./util/x"\nimport b from "./utils"\nimport c from "../util"\nimport d from "util"\n'
     assert.equals(text, after("x.ts", text, "util.ts", "tool.ts"))
   end)
 end)

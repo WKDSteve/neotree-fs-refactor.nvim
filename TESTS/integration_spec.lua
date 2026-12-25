@@ -33,7 +33,8 @@ local test_config = {
 -- A bare "/tmp/..." literal is ambiguous on native Windows Neovim (a leading
 -- "/" resolves drive-relative to whatever drive is current, not to a real
 -- /tmp), so resolve a real OS temp dir explicitly.
-local test_dir = (vim.fn.has("win32") == 1 and vim.env.TEMP or "/tmp") .. "/test_neotree_fs_refactor_integration"
+local test_dir = (vim.fn.has("win32") == 1 and vim.env.TEMP or "/tmp")
+  .. "/test_neotree_fs_refactor_integration"
 
 local function write(path, lines)
   vim.fn.mkdir(vim.fn.fnamemodify(path, ":h"), "p")
@@ -65,8 +66,14 @@ describe("integration: core.refactor.rename_references", function()
 
   it("updates require() references across a Lua directory rename", function()
     write(test_dir .. "/lua/testfs/rem/da.lua", { "return { greet = function() return 'hi' end }" })
-    write(test_dir .. "/lua/testfs/init.lua", { 'local da = require("testfs.rem.da")', "return da" })
-    write(test_dir .. "/lua/testfs/other.lua", { 'local da = require("testfs.rem.da")', "return da" })
+    write(
+      test_dir .. "/lua/testfs/init.lua",
+      { 'local da = require("testfs.rem.da")', "return da" }
+    )
+    write(
+      test_dir .. "/lua/testfs/other.lua",
+      { 'local da = require("testfs.rem.da")', "return da" }
+    )
 
     local old_dir = test_dir .. "/lua/testfs/rem"
     local new_dir = test_dir .. "/lua/testfs/remolus"
@@ -75,13 +82,20 @@ describe("integration: core.refactor.rename_references", function()
     local ok = refactor.rename_references(old_dir, new_dir, test_config)
     assert.is_true(ok)
 
-    assert.is_true(read(test_dir .. "/lua/testfs/init.lua"):find('require("testfs.remolus.da")', 1, true) ~= nil)
-    assert.is_true(read(test_dir .. "/lua/testfs/other.lua"):find('require("testfs.remolus.da")', 1, true) ~= nil)
+    assert.is_true(
+      read(test_dir .. "/lua/testfs/init.lua"):find('require("testfs.remolus.da")', 1, true) ~= nil
+    )
+    assert.is_true(
+      read(test_dir .. "/lua/testfs/other.lua"):find('require("testfs.remolus.da")', 1, true) ~= nil
+    )
   end)
 
   it("updates require() references across a single Lua file rename", function()
     write(test_dir .. "/lua/testfs/rem/da.lua", { "return {}" })
-    write(test_dir .. "/lua/testfs/init.lua", { 'local da = require("testfs.rem.da")', "return da" })
+    write(
+      test_dir .. "/lua/testfs/init.lua",
+      { 'local da = require("testfs.rem.da")', "return da" }
+    )
 
     local old_file = test_dir .. "/lua/testfs/rem/da.lua"
     local new_file = test_dir .. "/lua/testfs/rem/db.lua"
@@ -89,7 +103,9 @@ describe("integration: core.refactor.rename_references", function()
 
     refactor.rename_references(old_file, new_file, test_config)
 
-    assert.is_true(read(test_dir .. "/lua/testfs/init.lua"):find('require("testfs.rem.db")', 1, true) ~= nil)
+    assert.is_true(
+      read(test_dir .. "/lua/testfs/init.lua"):find('require("testfs.rem.db")', 1, true) ~= nil
+    )
   end)
 
   it("updates from/import module references across a Python rename", function()
@@ -102,7 +118,9 @@ describe("integration: core.refactor.rename_references", function()
 
     refactor.rename_references(old_file, new_file, test_config)
 
-    assert.is_true(read(test_dir .. "/pkg/a.py"):find("from pkg.util.shared_utils import greet", 1, true) ~= nil)
+    assert.is_true(
+      read(test_dir .. "/pkg/a.py"):find("from pkg.util.shared_utils import greet", 1, true) ~= nil
+    )
   end)
 
   it("computes the relative import specifier per referencing file, not globally", function()
@@ -120,7 +138,9 @@ describe("integration: core.refactor.rename_references", function()
     refactor.rename_references(old_file, new_file, test_config)
 
     assert.is_true(read(test_dir .. "/src/a.ts"):find('from "./util/shared_utils"', 1, true) ~= nil)
-    assert.is_true(read(test_dir .. "/src/nested/b.ts"):find('from "../util/shared_utils"', 1, true) ~= nil)
+    assert.is_true(
+      read(test_dir .. "/src/nested/b.ts"):find('from "../util/shared_utils"', 1, true) ~= nil
+    )
   end)
 
   it("does not touch a similarly-named but unrelated module", function()
@@ -133,6 +153,9 @@ describe("integration: core.refactor.rename_references", function()
 
     refactor.rename_references(old_file, new_file, test_config)
 
-    assert.is_true(read(test_dir .. "/lua/testfs/other.lua"):find('require("testfs.rem.da_other")', 1, true) ~= nil)
+    assert.is_true(
+      read(test_dir .. "/lua/testfs/other.lua"):find('require("testfs.rem.da_other")', 1, true)
+        ~= nil
+    )
   end)
 end)

@@ -49,7 +49,12 @@ end
 local function rename(old, new, opts)
   local cwd = vim.fn.getcwd()
   assert(uv.fs_rename(cwd .. "/" .. old, cwd .. "/" .. new))
-  request.rename("rename", cwd .. "/" .. old, cwd .. "/" .. new, require("neotree-fs-refactor.config").setup(opts))
+  request.rename(
+    "rename",
+    cwd .. "/" .. old,
+    cwd .. "/" .. new,
+    require("neotree-fs-refactor.config").setup(opts)
+  )
 end
 
 describe("preview", function()
@@ -67,10 +72,17 @@ describe("preview", function()
   end)
 
   it("shows files, lines and numbers, and changes them on Y", function()
-    local dir = F.project({ ["lua/a/b.lua"] = "", ["x.lua"] = "local x\n" .. REF, ["y.lua"] = REF .. REF })
+    local dir =
+      F.project({ ["lua/a/b.lua"] = "", ["x.lua"] = "local x\n" .. REF, ["y.lua"] = REF .. REF })
     rename("lua/a/b.lua", "lua/a/c.lua")
     local text = shown()
-    for _, part in ipairs({ "2 file(s), 3 line(s)", "x.lua", "y.lua", '2 - require("a.b")', '+ require("a.c")' }) do
+    for _, part in ipairs({
+      "2 file(s), 3 line(s)",
+      "x.lua",
+      "y.lua",
+      '2 - require("a.b")',
+      '+ require("a.c")',
+    }) do
       assert.is_true(text:find(part, 1, true) ~= nil, part .. " not in " .. text)
     end
     assert.equals("local x\n" .. REF, F.read(dir .. "/x.lua"))
@@ -126,7 +138,12 @@ describe("preview", function()
   end)
 
   it("keeps what was written between the preview and the yes", function()
-    local dir = F.project({ ["lua/a/b.lua"] = "", ["moved.lua"] = REF, ["added.lua"] = REF, ["gone.lua"] = REF })
+    local dir = F.project({
+      ["lua/a/b.lua"] = "",
+      ["moved.lua"] = REF,
+      ["added.lua"] = REF,
+      ["gone.lua"] = REF,
+    })
     rename("lua/a/b.lua", "lua/a/c.lua")
     F.write(dir .. "/moved.lua", "-- new first line\n" .. REF)
     F.write(dir .. "/added.lua", REF .. "-- new last line\n")
@@ -143,7 +160,12 @@ describe("preview", function()
   end)
 
   it("keeps unsaved text in a buffer opened or edited after the preview", function()
-    local dir = F.project({ ["lua/a/b.lua"] = "", ["x.lua"] = "local x\r\n" .. REF, ["y.lua"] = REF, ["z.lua"] = REF })
+    local dir = F.project({
+      ["lua/a/b.lua"] = "",
+      ["x.lua"] = "local x\r\n" .. REF,
+      ["y.lua"] = REF,
+      ["z.lua"] = REF,
+    })
     local y = F.open(dir .. "/y.lua")
     rename("lua/a/b.lua", "lua/a/c.lua")
     local x, z = F.open(dir .. "/x.lua"), F.open(dir .. "/z.lua")
@@ -164,7 +186,8 @@ describe("preview", function()
   end)
 
   it("saves with auto_save only what holds nothing else", function()
-    local dir = F.project({ ["lua/a/b.lua"] = "", ["x.lua"] = REF, ["y.lua"] = REF, ["z.lua"] = REF })
+    local dir =
+      F.project({ ["lua/a/b.lua"] = "", ["x.lua"] = REF, ["y.lua"] = REF, ["z.lua"] = REF })
     F.open(dir .. "/x.lua")
     local y = F.open(dir .. "/y.lua")
     F.open(dir .. "/z.lua")
@@ -234,7 +257,10 @@ describe("preview", function()
   end)
 
   it("shows the part that changes of a very long line", function()
-    local dir = F.project({ ["lua/a/b.lua"] = "", ["x.lua"] = ("ä"):rep(5000) .. ' require("a.b") ' .. ("ö"):rep(5000) })
+    local dir = F.project({
+      ["lua/a/b.lua"] = "",
+      ["x.lua"] = ("ä"):rep(5000) .. ' require("a.b") ' .. ("ö"):rep(5000),
+    })
     rename("lua/a/b.lua", "lua/a/c.lua")
     assert.is_true(shown():find('require("a.c")', 1, true) ~= nil, shown())
     assert.is_true(#shown() < 1500)
@@ -248,11 +274,19 @@ describe("preview", function()
     local dir = F.project({ ["lua/a/b.lua"] = "", ["x.lua"] = REF })
     local xdg = F.dir({})
     -- Never the user's configuration: -u NONE, and directories of its own
-    local job = vim.fn.jobstart({ vim.v.progpath, "--embed", "-n", "-i", "NONE", "-u", "NONE", "--noplugin" }, {
-      rpc = true,
-      cwd = dir,
-      env = { XDG_CONFIG_HOME = xdg, XDG_DATA_HOME = xdg, XDG_STATE_HOME = xdg, XDG_CACHE_HOME = xdg },
-    })
+    local job = vim.fn.jobstart(
+      { vim.v.progpath, "--embed", "-n", "-i", "NONE", "-u", "NONE", "--noplugin" },
+      {
+        rpc = true,
+        cwd = dir,
+        env = {
+          XDG_CONFIG_HOME = xdg,
+          XDG_DATA_HOME = xdg,
+          XDG_STATE_HOME = xdg,
+          XDG_CACHE_HOME = xdg,
+        },
+      }
+    )
     assert.is_true(job > 0)
     local ok, err = pcall(function()
       vim.rpcrequest(job, "nvim_ui_attach", 80, 24, {})

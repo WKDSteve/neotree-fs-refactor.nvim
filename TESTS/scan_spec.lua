@@ -49,7 +49,12 @@ describe("project scan", function()
     each_scanner(function(scanner)
       for _, case in ipairs(cases) do
         local pattern, path = case[1], case[2]
-        local dir = F.project({ ["lua/a/b.lua"] = "", [path] = REF, ["x.lua"] = REF, ["other/vendored.lua"] = REF })
+        local dir = F.project({
+          ["lua/a/b.lua"] = "",
+          [path] = REF,
+          ["x.lua"] = REF,
+          ["other/vendored.lua"] = REF,
+        })
         F.rename("lua/a/b.lua", "lua/a/c.lua", { ignore_patterns = { pattern } })
         assert.equals(REF, F.read(dir .. "/" .. path), scanner .. " " .. pattern)
         assert.equals(NEW, F.read(dir .. "/x.lua"), scanner .. " " .. pattern)
@@ -69,7 +74,11 @@ describe("project scan", function()
   it("never enters node_modules, however deep", function()
     each_scanner(function(scanner)
       local text = 'import a from "../../../u"\n'
-      local dir = F.project({ ["u.ts"] = "", ["pkg/node_modules/q/x.ts"] = text, ["x.ts"] = 'import a from "./u"\n' })
+      local dir = F.project({
+        ["u.ts"] = "",
+        ["pkg/node_modules/q/x.ts"] = text,
+        ["x.ts"] = 'import a from "./u"\n',
+      })
       F.rename("u.ts", "v.ts")
       assert.equals(text, F.read(dir .. "/pkg/node_modules/q/x.ts"), scanner)
       assert.equals('import a from "./v"\n', F.read(dir .. "/x.ts"), scanner)
@@ -88,14 +97,19 @@ describe("project scan", function()
         F.rename("lua/a/b.lua", "lua/a/c.lua")
         assert.equals(REF, F.read(dir .. "/" .. name .. "/x.lua"), scanner .. " " .. name)
         assert.equals(NEW, F.read(dir .. "/lua/a/" .. name .. "/x.lua"), scanner .. " " .. name)
-        assert.equals(REF, F.read(dir .. "/pkg/node_modules/q/" .. name .. "/x.lua"), scanner .. " " .. name)
+        assert.equals(
+          REF,
+          F.read(dir .. "/pkg/node_modules/q/" .. name .. "/x.lua"),
+          scanner .. " " .. name
+        )
       end
     end)
   end)
 
   it("counts that from the project, not from a later working directory", function()
     each_scanner(function(scanner)
-      local dir = F.project({ ["lua/a/b.lua"] = "", ["build/x.lua"] = REF, ["lua/build/x.lua"] = REF })
+      local dir =
+        F.project({ ["lua/a/b.lua"] = "", ["build/x.lua"] = REF, ["lua/build/x.lua"] = REF })
       assert(vim.uv.fs_rename(dir .. "/lua/a/b.lua", dir .. "/lua/a/c.lua"))
       vim.fn.chdir(dir .. "/lua")
       local config = require("neotree-fs-refactor.config").setup({ ignore_patterns = {} })
@@ -107,7 +121,8 @@ describe("project scan", function()
   end)
 
   it("has the same rule for open buffers", function()
-    local paths = { ["build/x.lua"] = REF, ["lua/a/build/x.lua"] = NEW, ["pkg/node_modules/q/x.lua"] = REF }
+    local paths =
+      { ["build/x.lua"] = REF, ["lua/a/build/x.lua"] = NEW, ["pkg/node_modules/q/x.lua"] = REF }
     local files = { ["lua/a/b.lua"] = "" }
     for path in pairs(paths) do
       files[path] = REF
@@ -191,7 +206,12 @@ describe("project scan", function()
   end)
 
   it("takes a path through a symbolic link for the file it leads to", function()
-    local dir = F.project({ ["lua/a/b.lua"] = "", ["x.lua"] = REF, ["x.ts"] = 'import "./u"\n', ["u.ts"] = "" })
+    local dir = F.project({
+      ["lua/a/b.lua"] = "",
+      ["x.lua"] = REF,
+      ["x.ts"] = 'import "./u"\n',
+      ["u.ts"] = "",
+    })
     local link = F.dir({}) .. "/link"
     if not vim.uv.fs_symlink(dir, link, { dir = true }) then
       print("n/a  this user may not create symbolic links")
@@ -205,7 +225,8 @@ describe("project scan", function()
 
   it("finds imports of a directory when its index file moves", function()
     each_scanner(function(scanner)
-      local dir = F.project({ ["ui/button/index.tsx"] = "", ["x.ts"] = 'import a from "./ui/button"\n' })
+      local dir =
+        F.project({ ["ui/button/index.tsx"] = "", ["x.ts"] = 'import a from "./ui/button"\n' })
       F.rename("ui/button/index.tsx", "ui/knob/index.tsx")
       assert.equals('import a from "./ui/knob"\n', F.read(dir .. "/x.ts"), scanner)
     end)

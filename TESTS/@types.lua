@@ -20,4 +20,3 @@
 ---@type Neotree.FSRefactor.Luassert
 
 assert = {}
-
