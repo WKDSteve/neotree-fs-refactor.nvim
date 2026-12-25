@@ -32,8 +32,8 @@ jobs:
 
       - name: Run tests
         run: |
-          chmod +x tests/run_tests.sh
-          tests/run_tests.sh
+          chmod +x TESTS/run_tests.sh
+          TESTS/run_tests.sh
 
       - name: Run linter (stylua)
         if: matrix.neovim_version == 'stable'

@@ -1,5 +1,5 @@
 ---@diagnostic disable: undefined-global
--- tests/preview_spec.lua -- nothing changes before the user has seen it and said yes.
+-- TESTS/preview_spec.lua -- nothing changes before the user has seen it and said yes.
 
 local F = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/fixture.lua")
 local uv = vim.uv or vim.loop

@@ -1,5 +1,5 @@
 ---@diagnostic disable: undefined-global
--- tests/import_refs_spec.lua -- Python and TypeScript/JavaScript references.
+-- TESTS/import_refs_spec.lua -- Python and TypeScript/JavaScript references.
 
 local F = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/fixture.lua")
 

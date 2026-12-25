@@ -1,5 +1,5 @@
 ---@diagnostic disable: undefined-global
--- tests/bytes_spec.lua -- a file on disk changes in the rewritten names and nowhere else.
+-- TESTS/bytes_spec.lua -- a file on disk changes in the rewritten names and nowhere else.
 
 local F = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/fixture.lua")
 local uv = vim.uv or vim.loop

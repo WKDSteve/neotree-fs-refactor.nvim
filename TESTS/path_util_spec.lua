@@ -1,5 +1,5 @@
 ---@diagnostic disable: undefined-global
----@module 'tests.path_util_spec'
+---@module 'TESTS.path_util_spec'
 ---@brief Test suite for path utility functions
 ---@description
 --- Tests path normalization, module conversion, and path manipulation functions.

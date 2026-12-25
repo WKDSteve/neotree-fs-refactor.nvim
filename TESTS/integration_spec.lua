@@ -1,5 +1,5 @@
 ---@diagnostic disable: undefined-global
----@module 'tests.integration_spec'
+---@module 'TESTS.integration_spec'
 ---@brief Integration tests for the full refactoring workflow
 ---@description
 --- Tests core.refactor.rename_references end to end: given a rename/move that

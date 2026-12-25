@@ -2,7 +2,7 @@
 #
 # Runs the spec suite of this project with testing.nvim:
 #
-#   scripts/test.sh                  every spec under tests/
+#   scripts/test.sh                  every spec under TESTS/
 #   scripts/test.sh --file config    only spec files whose name contains "config"
 #   scripts/test.sh --json ir.json   also write the machine-readable result (the IR)
 #   scripts/test.sh lint [options]   the lint checks (`testing lint`: stylua, luacheck) on the changed files, named

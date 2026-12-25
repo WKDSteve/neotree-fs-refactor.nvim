@@ -16,7 +16,7 @@ of what from neotree-fs-refactor.nvim is worth taking over, where it landed
 
 | Feature | Origin (this repo) | Where it fits | Notes |
 |---|---|---|---|
-| Directory-rename submodule cascading | `core/refactor.lua` `get_patterns_for_filetype` (lua branch) | `features/fileops/smart_rename/init.lua` `build_line_replacer` | Renaming a Lua directory (`testfs.rem` → `testfs.remolus`) must also update `require("testfs.rem.da")` → `require("testfs.remolus.da")`, not just exact `require("testfs.rem")` matches. filetree.nvim's `smart_rename` fallback currently only does the exact-match case — same gap this repo had until this session's testing caught it (see `tests/integration_spec.lua`'s "Lua directory rename" test). Worth the same fix: match `old_module` optionally followed by `.<suffix>`, requiring a literal `.` before the suffix so a same-prefix-different-module case (`rem` vs `rem_other`) never false-positives. |
+| Directory-rename submodule cascading | `core/refactor.lua` `get_patterns_for_filetype` (lua branch) | `features/fileops/smart_rename/init.lua` `build_line_replacer` | Renaming a Lua directory (`testfs.rem` → `testfs.remolus`) must also update `require("testfs.rem.da")` → `require("testfs.remolus.da")`, not just exact `require("testfs.rem")` matches. filetree.nvim's `smart_rename` fallback currently only does the exact-match case — same gap this repo had until this session's testing caught it (see `TESTS/integration_spec.lua`'s "Lua directory rename" test). Worth the same fix: match `old_module` optionally followed by `.<suffix>`, requiring a literal `.` before the suffix so a same-prefix-different-module case (`rem` vs `rem_other`) never false-positives. |
 
 ## Nice-to-have, not urgent
 

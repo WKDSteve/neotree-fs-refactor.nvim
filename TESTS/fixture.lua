@@ -1,4 +1,4 @@
--- tests/fixture.lua -- a throwaway project for the specs. Loaded with dofile() (it is no spec of its own).
+-- TESTS/fixture.lua -- a throwaway project for the specs. Loaded with dofile() (it is no spec of its own).
 --
 -- Everything is written and read as bytes ("wb"/"rb"), and the working directory, which is what the
 -- plugin takes for the project, is always a fresh temporary directory.

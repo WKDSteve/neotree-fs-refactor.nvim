@@ -1,5 +1,5 @@
 ---@diagnostic disable: undefined-global
--- tests/notify_spec.lua -- which notifications the plugin sends, and where.
+-- TESTS/notify_spec.lua -- which notifications the plugin sends, and where.
 
 describe("notify", function()
   local real = vim.notify

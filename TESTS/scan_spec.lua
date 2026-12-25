@@ -1,5 +1,5 @@
 ---@diagnostic disable: undefined-global
--- tests/scan_spec.lua -- which files on disk the plugin looks at and changes.
+-- TESTS/scan_spec.lua -- which files on disk the plugin looks at and changes.
 
 local F = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/fixture.lua")
 

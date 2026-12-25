@@ -1,5 +1,5 @@
 ---@diagnostic disable: undefined-global
--- tests/buffers_spec.lua -- files that are open while references to them change.
+-- TESTS/buffers_spec.lua -- files that are open while references to them change.
 
 local F = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/fixture.lua")
 

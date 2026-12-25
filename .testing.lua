@@ -3,10 +3,9 @@
 return {
   -- Lua module root of the project.
   plugin = "neotree-fs-refactor",
-  -- The specs live in tests/ (lower case) and also run on plenary.nvim (tests/run_tests.sh). A TESTS/
-  -- next to it would be the same directory on a case-insensitive file system.
-  roots = { "tests" },
-  minit = "tests/minimal_init.lua",
+  -- The specs also run on plenary.nvim (TESTS/run_tests.sh).
+  roots = { "TESTS" },
+  minit = "TESTS/minimal_init.lua",
   dialect = "busted",
   -- None: neo-tree is a double in the specs (lib.nvim in scripts/test.sh is for the runner).
   deps = {},
