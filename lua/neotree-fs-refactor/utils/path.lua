@@ -8,15 +8,17 @@ local M = {}
 
 local is_windows = vim.fn.has("win32") == 1 or vim.fn.has("win64") == 1
 
---- Normalize path separators to forward slashes
+--- Normalize path separators to forward slashes. A backslash is one only on
+--- Windows; elsewhere "a\b.lua" is the name of a file, not b.lua in a/.
 ---@param path string Path to normalize
 ---@return string Normalized path
 function M.normalize(path)
   if not path then
     return ""
   end
-  -- Convert backslashes to forward slashes
-  path = path:gsub("\\", "/")
+  if is_windows then
+    path = path:gsub("\\", "/")
+  end
   -- Remove duplicate slashes
   path = path:gsub("//+", "/")
   -- Remove trailing slash unless root
@@ -63,7 +65,8 @@ end
 
 --- The name `require()` finds a path by, or nil when there is none: it has to
 --- lie below a lua/ directory, a file has to end in ".lua", and a further dot
---- in the path cannot be told from a directory ("lua/foo/bar.old.lua").
+--- in the path cannot be told from a directory ("lua/foo/bar.old.lua"). Nor is
+--- there one with a backslash: in a string that starts an escape sequence.
 ---@param path string
 ---@param is_directory boolean
 ---@return string|nil module
@@ -73,7 +76,7 @@ function M.require_name(path, is_directory)
   if rel and not is_directory then
     rel = rel:match("^(.+)%.lua$")
   end
-  if not rel or rel:find(".", 1, true) then
+  if not rel or rel:find("[.\\]") then
     return nil
   end
   return (rel:gsub("/", "."))

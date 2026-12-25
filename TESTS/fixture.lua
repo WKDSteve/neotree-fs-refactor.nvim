@@ -74,6 +74,38 @@ function F.rename(old, new, opts)
   return result
 end
 
+---Run `fn` with the modules that handle paths loaded as if on `system`. For paths as text: the
+---file system stays the one of this machine.
+---@param system "windows"|"posix"
+---@param fn fun()
+function F.on(system, fn)
+  local windows = system == "windows"
+  local names = { "utils.path", "utils.scanner", "core.refactor" }
+  local has, normalize, loaded = vim.fn.has, vim.fs.normalize, {}
+  for i, name in ipairs(names) do
+    names[i] = "neotree-fs-refactor." .. name
+    loaded[i] = package.loaded[names[i]]
+    package.loaded[names[i]] = nil
+  end
+  vim.fn.has = function(feature)
+    if feature == "win32" or feature == "win64" then
+      return windows and 1 or 0
+    end
+    return has(feature)
+  end
+  vim.fs.normalize = function(path, opts)
+    return normalize(path, vim.tbl_extend("force", opts or {}, { win = windows }))
+  end
+  local ok, err = pcall(fn)
+  vim.fn.has, vim.fs.normalize = has, normalize
+  for i, name in ipairs(names) do
+    package.loaded[name] = loaded[i]
+  end
+  if not ok then
+    error(system .. ": " .. tostring(err), 0)
+  end
+end
+
 ---What was notified, with "/" in paths on every platform.
 ---@return string
 function F.said()

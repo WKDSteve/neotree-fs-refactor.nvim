@@ -78,22 +78,18 @@ describe("a directory named like a variable", function()
   end)
 
   it("is told apart with Windows paths, too", function()
-    local scanner = require("neotree-fs-refactor.utils.scanner")
-    local normalize, realpath, find =
-      vim.fs.normalize, uv.fs_realpath, scanner.find_files_with_references
     F.project({})
-    vim.fs.normalize = function(path, opts)
-      return normalize(path, vim.tbl_extend("force", opts or {}, { win = true }))
-    end
+    local realpath = uv.fs_realpath
     uv.fs_realpath = function() end
-    scanner.find_files_with_references = function()
-      return {}
-    end
-    local ok, err = pcall(function()
+    local ok, err = pcall(F.on, "windows", function()
+      require("neotree-fs-refactor.utils.scanner").find_files_with_references = function()
+        return {}
+      end
+      local windows = require("neotree-fs-refactor.core.refactor")
       local function plan(path, cwd)
         F.messages = {}
         local old =
-          refactor.plan(path .. "\\lua\\a.lua", path .. "\\lua\\b.lua", config(), cwd).old_path
+          windows.plan(path .. "\\lua\\a.lua", path .. "\\lua\\b.lua", config(), cwd).old_path
         return old, F.said():find("outside of the working directory", 1, true) == nil
       end
       local _, inside = plan("C:\\t\\" .. NAME, "c:\\t\\decoy")
@@ -105,7 +101,7 @@ describe("a directory named like a variable", function()
       _, inside = plan("\\\\srv\\share\\" .. NAME, "//srv/share/" .. NAME)
       assert.is_true(inside)
     end)
-    vim.fs.normalize, uv.fs_realpath, scanner.find_files_with_references = normalize, realpath, find
+    uv.fs_realpath = realpath
     assert(ok, err)
   end)
 end)
