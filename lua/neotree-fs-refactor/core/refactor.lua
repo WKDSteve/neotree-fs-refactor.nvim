@@ -137,6 +137,10 @@ local function get_patterns_for_filetype(filetype, ref_file)
         if old_rel == "" or new_rel == "" then
           return line
         end
+        -- Part of a name here, but a separator or an escape in an import
+        if old_rel:find("\\", 1, true) or new_rel:find("\\", 1, true) then
+          return line
+        end
 
         -- from "path", import "path" (either quote). The path is compared, not
         -- put into a pattern: no character of a file name is special.
@@ -481,8 +485,13 @@ local function loses_its_name(old_path, new_path)
   if path_utils.require_name(old_path, directory) then
     return path_utils.require_name(new_path, directory) == nil
   end
-  return path_utils.path_to_python_module(old_path, root) ~= nil
-    and path_utils.path_to_python_module(new_path, root) == nil
+  if path_utils.path_to_python_module(old_path, root) then
+    return path_utils.path_to_python_module(new_path, root) == nil
+  end
+  local function has_backslash(path)
+    return path_utils.relative(root, path):find("\\", 1, true) ~= nil
+  end
+  return has_backslash(new_path) and not has_backslash(old_path)
 end
 
 ---Warn about the project files that refer to a path

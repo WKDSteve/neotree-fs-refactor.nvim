@@ -5,11 +5,25 @@
 --- Tests path normalization, module conversion, and path manipulation functions.
 
 describe("path_util", function()
+	local F = dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/fixture.lua")
 	local path_util = require("neotree-fs-refactor.utils.path")
 
+	---What `fn` of the module returns for the arguments on Windows, and elsewhere
+	local function on_both(fn, ...)
+		local args, results = { ... }, {}
+		for i, system in ipairs({ "windows", "posix" }) do
+			F.on(system, function()
+				results[i] = require("neotree-fs-refactor.utils.path")[fn](unpack(args))
+			end)
+		end
+		return results[1], results[2]
+	end
+
 	describe("normalize", function()
-		it("should convert backslashes to forward slashes", function()
-			assert.equals("path/to/file", path_util.normalize("path\\to\\file"))
+		it("should convert backslashes to forward slashes on Windows only", function()
+			local windows, posix = on_both("normalize", "path\\to\\file")
+			assert.equals("path/to/file", windows)
+			assert.equals("path\\to\\file", posix)
 		end)
 
 		it("should remove duplicate slashes", function()
@@ -52,7 +66,9 @@ describe("path_util", function()
 		end)
 
 		it("should handle Windows-style paths", function()
-			assert.equals("testfs.rem.da", path_util.file_to_module("C:\\Users\\user\\lua\\testfs\\rem\\da.lua"))
+			local windows, posix = on_both("file_to_module", "C:\\Users\\user\\lua\\testfs\\rem\\da.lua")
+			assert.equals("testfs.rem.da", windows)
+			assert.equals("C:\\Users\\user\\lua\\testfs\\rem\\da", posix)
 		end)
 	end)
 
@@ -79,7 +95,9 @@ describe("path_util", function()
 		end)
 
 		it("should handle mixed separators", function()
-			assert.equals("path/to/file", path_util.join("path\\to", "file"))
+			local windows, posix = on_both("join", "path\\to", "file")
+			assert.equals("path/to/file", windows)
+			assert.equals("path\\to/file", posix)
 		end)
 
 		it("should normalize result", function()

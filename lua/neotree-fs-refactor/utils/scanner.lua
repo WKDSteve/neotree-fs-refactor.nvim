@@ -113,7 +113,7 @@ local function scan_spec(target_path)
     -- finds no "lua/" marker, so it would misfire as a bogus "match" for any
     -- directory (e.g. a renamed Python package) if called unconditionally —
     -- only treat this as Lua when the path is actually under a lua/ tree.
-    local unix = target_path:gsub("\\", "/")
+    local unix = path_util.normalize(target_path)
     if unix:match("/lua/") or unix:match("^lua/") then
       local m = path_util.file_to_module(target_path)
       return lua_needles(m), { "lua" }
