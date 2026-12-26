@@ -3,8 +3,6 @@
 ---@description
 --- Provides notification helpers and other utility functions.
 
-local notify = require("neotree-fs-refactor.utils.notify")
-
 local M = {}
 
 local str_fmt = string.format
@@ -107,42 +105,6 @@ function M.map(tbl, transform)
     table.insert(mapped, transform(value))
   end
   return mapped
-end
-
----Debounce a function call
----@param fn function Function to debounce
----@param delay number Delay in milliseconds
----@return function debounced Debounced function
-function M.debounce(fn, delay)
-  local timer = nil
-
-  return function(...)
-    local args = { ... }
-
-    if timer then
-      timer:stop()
-      timer:close()
-    end
-
-    timer = vim.loop.new_timer()
-    if not timer then
-      notify.warn("timer is nil")
-      return nil
-    end
-
-    ---@cast timer uv.uv_timer_t
-
-    timer:start(
-      delay,
-      0,
-      vim.schedule_wrap(function()
-        fn(unpack(args))
-        timer:stop()
-        timer:close()
-        timer = nil
-      end)
-    )
-  end
 end
 
 ---Escape string for use in Lua pattern
