@@ -61,7 +61,8 @@ changed unless `confirm = false`.
 4. CONFIGURATION                                    *neotree-fs-refactor-config*
 
 `setup({})` accepts a |Neotree.FSRefactor.Config| table. All fields are
-optional and shown here with their defaults: >lua
+optional and shown here with their defaults (what each one does:
+docs/configuration.md in the repository): >lua
 
   require("neotree-fs-refactor").setup({
     enabled = true,
