@@ -68,7 +68,8 @@ use {
 
 `setup({})` accepts a `Neotree.FSRefactor.Config` table (see
 [`@types.lua`](lua/neotree-fs-refactor/@types.lua)). Every field is optional;
-shown here with its default:
+shown here with its default (what each option does:
+[`docs/configuration.md`](docs/configuration.md)):
 
 ```lua
 require("neotree-fs-refactor").setup({
@@ -157,6 +158,7 @@ negative control for similarly-named-but-unrelated modules).
 ## Documentation
 
 - [`:help neotree-fs-refactor`](doc/neotree-fs-refactor.txt)
+- [`docs/configuration.md`](docs/configuration.md) — every option, its default and effect
 - [`docs/BINDINGS.md`](docs/BINDINGS.md) — keymaps/commands/events (there are
   none to bind; this plugin is purely event-driven)
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) — planned features and known gaps
