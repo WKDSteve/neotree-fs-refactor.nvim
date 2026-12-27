@@ -81,6 +81,46 @@ local function lua_module_rename(old_path, new_path)
   end
 end
 
+-- The order in which "./foo" is looked for: foo.ts, ..., then foo/index.ts, ...
+local SCRIPT_EXTENSIONS = { ".ts", ".tsx", ".d.ts", ".js", ".jsx" }
+
+---Whether "./foo" means another file than the renamed one, which then stays:
+---foo.js beside a foo.ts, or foo/index.ts beside a foo.ts.
+---@param old_path string
+---@param new_path string|nil nil: deleted
+---@param specifier string How the importing file writes old_path
+---@return boolean
+local function answered_by_another(old_path, new_path, specifier)
+  local function exists(path)
+    return path ~= new_path and uv.fs_stat(path) ~= nil
+  end
+
+  local stem, ext = old_path:match("^(.*)(%.[tj]sx?)$")
+  if stem then
+    for _, other in ipairs(SCRIPT_EXTENSIONS) do
+      if other == ext then
+        break
+      end
+      if exists(stem .. other) then
+        return true
+      end
+    end
+  elseif not is_directory(old_path, new_path) then
+    return false -- "./a.json": written with its extension
+  end
+
+  -- A directory or its index, imported by the name of the directory
+  local directory = stem and stem:match("^(.+)/index$") or not stem and old_path
+  if directory and not specifier:match("index$") then
+    for _, other in ipairs(SCRIPT_EXTENSIONS) do
+      if exists(directory .. other) then
+        return true
+      end
+    end
+  end
+  return false
+end
+
 ---Get replacement patterns for specific filetype
 ---@param filetype string File type
 ---@param ref_file string Absolute path of the file being patched (only used
@@ -135,6 +175,9 @@ local function get_patterns_for_filetype(filetype, ref_file)
         local new_rel = new_path and path_utils.to_relative_import(new_path, ref_dir) or GONE
 
         if old_rel == "" or new_rel == "" then
+          return line
+        end
+        if answered_by_another(old_path, new_path, old_rel) then
           return line
         end
         -- Part of a name here, but a separator or an escape in an import
