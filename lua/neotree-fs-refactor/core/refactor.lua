@@ -196,6 +196,17 @@ local function get_patterns_for_filetype(filetype, ref_file)
         line = line:gsub("(from%s+)([\"'])([^\"']*)([\"'])", rename)
         line = line:gsub("(import%s+)([\"'])([^\"']*)([\"'])", rename)
 
+        -- require("path"), import("path"): the string has to be the whole argument
+        local function call(pre, open, spec, close, after)
+          if line:match("^%s*[),]", after) then
+            return rename(pre, open, spec, close)
+          end
+          return nil
+        end
+        for _, word in ipairs({ "require", "import" }) do
+          line = line:gsub("(%f[%w_$]" .. word .. "%s*%(%s*)([\"'])([^\"']*)([\"'])()", call)
+        end
+
         return line
       end,
     })
