@@ -38,4 +38,14 @@ describe("an import with the file written out", function()
     assert.equals("./u.ts", after("./u.ts", "u.js", "v.js"))
     assert.equals("./u.css", after("./u.css", "u.ts", "v.ts"))
   end)
+
+  it("stays when TypeScript reads the written .js as the .ts beside it", function()
+    assert.equals("./u.js", after("./u.js", "u.js", "v.js", { ["u.ts"] = "" }))
+    assert.equals("./u.jsx", after("./u.jsx", "u.jsx", "v.jsx", { ["u.tsx"] = "" }))
+
+    -- a JavaScript file means the file itself
+    local dir = F.project({ ["x.js"] = 'import a from "./u.js"\n', ["u.js"] = "", ["u.ts"] = "" })
+    F.rename("u.js", "v.js")
+    assert.equals('import a from "./v.js"\n', F.read(dir .. "/x.js"))
+  end)
 end)

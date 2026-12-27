@@ -125,10 +125,11 @@ end
 ---".js" that stands for a .ts file, or with "/index".
 ---@param old_path string
 ---@param new_path string|nil nil: deleted
----@param ref_dir string Directory of the importing file
+---@param ref_file string The importing file
 ---@param new_rel string The new specifier in its short form
 ---@return table<string, string> written Old specifier -> new one
-local function written_out(old_path, new_path, ref_dir, new_rel)
+local function written_out(old_path, new_path, ref_file, new_rel)
+  local ref_dir = path_utils.parent(ref_file)
   local written = {}
   local old_stem, old_ext = old_path:match("^(.*)(%.[tj]sx?)$")
   if not old_stem then
@@ -140,7 +141,13 @@ local function written_out(old_path, new_path, ref_dir, new_rel)
   end
   local old_file = path_utils.to_relative_file(old_path, ref_dir)
   local new_file = new_path and path_utils.to_relative_file(new_path, ref_dir) or GONE
-  written[old_file] = new_file
+  -- In TypeScript "./foo.js" also stands for a foo.ts, which then stays
+  local meant_typescript = (old_ext == ".js" or old_ext == ".jsx")
+    and ref_file:match("%.[mc]?tsx?$") ~= nil
+    and (uv.fs_stat(old_stem .. ".ts") or uv.fs_stat(old_stem .. ".tsx")) ~= nil
+  if not meant_typescript then
+    written[old_file] = new_file
+  end
 
   local function without_ext(file)
     return (file:gsub("%.[tj]sx?$", ""))
@@ -228,7 +235,7 @@ local function get_patterns_for_filetype(filetype, ref_file)
         if old_rel == "" or new_rel == "" then
           return line
         end
-        local written = written_out(old_path, new_path, ref_dir, new_rel)
+        local written = written_out(old_path, new_path, ref_file, new_rel)
         if not answered_by_another(old_path, new_path, old_rel) then
           written[old_rel] = new_rel
         end
