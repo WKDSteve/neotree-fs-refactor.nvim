@@ -284,6 +284,16 @@ local function get_patterns_for_filetype(filetype, ref_file)
           return whole and name == old_module and pre .. new_module or nil
         end)
 
+        -- import a, X: the further names of the list, up to a comment or ";"
+        local list, rest = line:match("^(%s*import%s[^#;]*)(.*)$")
+        if list then
+          list = list:gsub("(,%s*)([%w_%.\128-\255]+)()", function(pre, name, after)
+            local whole = after > #list or list:match("^[%s,]", after)
+            return whole and name == old_module and pre .. new_module or nil
+          end)
+          line = list .. rest
+        end
+
         return line
       end,
     })
