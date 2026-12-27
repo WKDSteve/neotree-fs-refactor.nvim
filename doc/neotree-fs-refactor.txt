@@ -53,9 +53,12 @@ added to your Neo-tree config.
 <
 Rename or move a file/directory inside Neo-tree — references to it elsewhere
 in the project (and in open buffers) are shown in a floating window with every
-line that would change. `Y` rewrites them; `q`, `n`, <Esc>, <CR> or closing the
-window cancels, and all references stay as they are. Without a UI nothing is
-changed unless `confirm = false`.
+line that would change. `Y` rewrites them; `q`, `n`, <Esc>, <CR>, <C-c> or
+closing the window cancels, and all references stay as they are. Without a UI
+nothing is changed unless `confirm = false`.
+
+Deleting a file in Neo-tree rewrites nothing: you only get a warning when other
+files still reference it.
 
 ==============================================================================
 4. CONFIGURATION                                    *neotree-fs-refactor-config*
