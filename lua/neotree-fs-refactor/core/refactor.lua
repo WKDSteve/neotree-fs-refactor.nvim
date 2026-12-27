@@ -213,6 +213,14 @@ local function get_patterns_for_filetype(filetype, ref_file)
     -- TypeScript/JavaScript import patterns
     table.insert(patterns, {
       replacer = function(line, old_path, new_path)
+        -- What follows asks the file system: not for every line of a project
+        if
+          not line:find("from", 1, true)
+          and not line:find("import", 1, true)
+          and not line:find("require", 1, true)
+        then
+          return line
+        end
         local ref_dir = path_utils.parent(ref_file)
         local old_rel = path_utils.to_relative_import(old_path, ref_dir)
         local new_rel = new_path and path_utils.to_relative_import(new_path, ref_dir) or GONE
