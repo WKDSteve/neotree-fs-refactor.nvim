@@ -69,6 +69,7 @@ docs/configuration.md in the repository): >lua
     confirm = true,              -- show the changes and ask first
     auto_save = false,           -- save buffers after rewriting a reference
     notify_on_refactor = true,   -- show a summary notification per rename
+    log_level = "info",          -- "debug" also names what the file scan does
     ignore_patterns = {
       "node_modules/**", ".git/**", "dist/**", "build/**", "*.min.js",
     },

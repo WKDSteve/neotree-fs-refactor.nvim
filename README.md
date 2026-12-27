@@ -78,6 +78,7 @@ require("neotree-fs-refactor").setup({
   auto_save = false,           -- save buffers after rewriting a reference in them
                                -- (not one that had other unsaved changes)
   notify_on_refactor = true,   -- show a summary notification per rename
+  log_level = "info",          -- "debug" also names what the file scan does
   ignore_patterns = {
     "node_modules/**", ".git/**", "dist/**", "build/**", "*.min.js",
   },

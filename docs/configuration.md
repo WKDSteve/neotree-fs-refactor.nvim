@@ -19,10 +19,11 @@ require("neotree-fs-refactor").setup({
 
 | Option | Type | Default | Effect |
 | --- | --- | --- | --- |
-| `enabled` | boolean | `true` | `false`: `setup()` does not subscribe to Neo-tree's events, and takes back what an earlier `setup()` subscribed (pending events and an open preview are cancelled). A direct call of `refactor()` still works. |
+| `enabled` | boolean | `true` | `false`: `setup()` does not subscribe to Neo-tree's events, and takes back what an earlier `setup()` subscribed (pending events and an open preview are cancelled). A direct call of `refactor()` does nothing but warn. |
 | `confirm` | boolean | `true` | Show every change in a preview and ask before anything is rewritten. Without a UI nothing is changed. Only `false` turns it off: references are then rewritten without asking. |
 | `auto_save` | boolean | `false` | Save an open buffer after its references were rewritten. A buffer that had unsaved changes, or whose text differs from the file on disk, is not saved, and a warning says so. Files that are not open are written to disk in either case. |
-| `notify_on_refactor` | boolean | `true` | Show the summary after a rename, move or delete. Warnings (files that could not be updated, references to a deleted file, a cancelled preview) are shown in either case. With `confirm = false` two progress messages ("Refactoring: ...", "Found N files ...") are shown even when this is `false`. |
+| `notify_on_refactor` | boolean | `true` | Show the summary after a rename, move or delete. Warnings (files that could not be updated, references to a deleted file, a cancelled preview) are shown in either case. The two progress messages of `confirm = false` ("Refactoring: ...", "Found N files ...") follow this option too. |
+| `log_level` | string | `"info"` | The least severe message of the file scan that is shown: `"debug"`, `"info"`, `"warn"` or `"error"`. |
 | `ignore_patterns` | string[] | see below | Files and open buffers below the project root that are left alone. See [Ignore patterns](#ignore-patterns). |
 | `file_types.lua` | boolean | `true` | Rewrite `require()` in Lua files and buffers. |
 | `file_types.typescript` | boolean | `true` | Rewrite relative import paths in `typescript` files and buffers. |

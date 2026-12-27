@@ -48,4 +48,37 @@ describe("setup", function()
     plugin.setup({ enabled = false })
     assert.equals(0, #subscribed)
   end)
+
+  it("does not refactor on a direct call once disabled", function()
+    local plugin = require("neotree-fs-refactor")
+    local request = require("neotree-fs-refactor.core.request")
+    local real_rename, real_notify = request.rename, vim.notify
+    local renames, warnings = 0, {}
+    request.rename = function()
+      renames = renames + 1
+    end
+    vim.notify = function(msg, level)
+      if level == vim.log.levels.WARN then
+        warnings[#warnings + 1] = msg
+      end
+    end
+    local ok, err = pcall(function()
+      plugin.setup({ enabled = false })
+      plugin.refactor("/a/lua/x.lua", "/a/lua/y.lua")
+    end)
+    request.rename, vim.notify = real_rename, real_notify
+    assert.is_true(ok, tostring(err))
+    assert.equals(0, renames)
+    assert.equals(1, #warnings)
+    assert.is_truthy(warnings[1]:find("disabled", 1, true))
+  end)
+
+  it("hands log_level to the logger", function()
+    local plugin = require("neotree-fs-refactor")
+    local logger = require("neotree-fs-refactor.utils.logger")
+    plugin.setup({ log_level = "debug" })
+    assert.equals("debug", logger.current_level)
+    plugin.setup({})
+    assert.equals("info", logger.current_level)
+  end)
 end)

@@ -27,6 +27,7 @@
 ---@field confirm? boolean Show what would change and ask before changing it (default true; only `false` turns it off)
 ---@field auto_save? boolean Auto-save buffers after refactoring (not one that had other unsaved changes)
 ---@field notify_on_refactor? boolean Show notification after refactoring
+---@field log_level? Neotree.FSRefactor.LogLevel Least severe message of the file scan that is shown
 ---@field ignore_patterns? string[] Patterns to ignore (e.g., "node_modules/**")
 ---@field file_types? table<string, boolean> File types to process (only lua/python/typescript/javascript(react) currently have a pattern replacer)
 ---@field max_file_size? number Maximum file size in bytes to process

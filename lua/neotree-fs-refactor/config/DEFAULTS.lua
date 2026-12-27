@@ -12,6 +12,8 @@ return {
   confirm = true,
   auto_save = false,
   notify_on_refactor = true,
+  -- The least severe message of the file scan that is shown: "debug", "info", "warn" or "error".
+  log_level = "info",
   ignore_patterns = {
     "node_modules/**",
     ".git/**",

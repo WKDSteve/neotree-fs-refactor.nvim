@@ -22,6 +22,7 @@ local str_fmt = string.format
 ---@return nil
 function M.setup(opts)
   M.config = config.setup(opts)
+  require("neotree-fs-refactor.utils.logger").setup(M.config.log_level)
 
   if not M.config.enabled then
     -- An earlier setup() may have had it enabled
@@ -63,11 +64,15 @@ end
 --- Neo-tree renames already trigger this automatically via
 --- core.event_handlers; this is for programmatic/other-trigger use.
 --- Asks first unless `confirm = false`, so the references may still be unchanged
---- when it returns.
+--- when it returns. Does nothing but warn when `enabled` is false.
 ---@param old_path string Old path (absolute)
 ---@param new_path string New path (absolute)
 ---@return nil
 function M.refactor(old_path, new_path)
+  if not config.get().enabled then
+    notify.warn("The plugin is disabled (`enabled = false`): refactor() did nothing")
+    return
+  end
   require("neotree-fs-refactor.core.request").rename("rename", old_path, new_path, config.get())
 end
 

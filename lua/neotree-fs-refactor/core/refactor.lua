@@ -664,19 +664,22 @@ end
 ---@return boolean success Whether the operation succeeded
 ---@return Neotree.FSRefactor.Result|nil result Refactoring statistics
 function M.rename_references(old_path, new_path, config, cwd)
-  notify.info(
-    string.format(
-      "Refactoring:\n  File: %s → %s\n  Module: %s → %s",
-      vim.fn.fnamemodify(old_path, ":~:."),
-      vim.fn.fnamemodify(new_path, ":~:."),
-      path_utils.file_to_module(old_path),
-      path_utils.file_to_module(new_path)
+  local progress = config.notify_on_refactor ~= false
+  if progress then
+    notify.info(
+      string.format(
+        "Refactoring:\n  File: %s → %s\n  Module: %s → %s",
+        vim.fn.fnamemodify(old_path, ":~:."),
+        vim.fn.fnamemodify(new_path, ":~:."),
+        path_utils.file_to_module(old_path),
+        path_utils.file_to_module(new_path)
+      )
     )
-  )
+  end
   local plan = M.plan(old_path, new_path, config, cwd)
-  notify.info(
-    str_fmt("[neotree-fs-refactor] Found %d files with potential references", plan.candidates)
-  )
+  if progress then
+    notify.info(str_fmt("Found %d files with potential references", plan.candidates))
+  end
   return true, M.apply(plan, config)
 end
 
