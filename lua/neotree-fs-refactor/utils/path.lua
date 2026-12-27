@@ -256,6 +256,19 @@ local function relpath(from_dir, target_path)
   return #parts > 0 and table.concat(parts, "/") or "."
 end
 
+--- Like M.to_relative_import, but with the file written out: extension and
+--- "index" stay.
+---@param target_path string
+---@param ref_dir string
+---@return string
+function M.to_relative_file(target_path, ref_dir)
+  local rel = relpath(ref_dir, target_path)
+  if rel:sub(1, 2) ~= ".." then
+    rel = "./" .. rel
+  end
+  return rel
+end
+
 --- Compute the relative import specifier a file in `ref_dir` would use to
 --- import `target_path` (extensionless, "/index" collapsed, "./"-prefixed
 --- unless it already climbs up with "..").

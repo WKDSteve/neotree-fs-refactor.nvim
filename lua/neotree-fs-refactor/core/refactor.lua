@@ -121,6 +121,49 @@ local function answered_by_another(old_path, new_path, specifier)
   return false
 end
 
+---The other ways to write an import of a script: with its extension, with the
+---".js" that stands for a .ts file, or with "/index".
+---@param old_path string
+---@param new_path string|nil nil: deleted
+---@param ref_dir string Directory of the importing file
+---@param new_rel string The new specifier in its short form
+---@return table<string, string> written Old specifier -> new one
+local function written_out(old_path, new_path, ref_dir, new_rel)
+  local written = {}
+  local old_stem, old_ext = old_path:match("^(.*)(%.[tj]sx?)$")
+  if not old_stem then
+    return written
+  end
+  local new_stem, new_ext
+  if new_path then
+    new_stem, new_ext = new_path:match("^(.*)(%.[tj]sx?)$")
+  end
+  local old_file = path_utils.to_relative_file(old_path, ref_dir)
+  local new_file = new_path and path_utils.to_relative_file(new_path, ref_dir) or GONE
+  written[old_file] = new_file
+
+  local function without_ext(file)
+    return (file:gsub("%.[tj]sx?$", ""))
+  end
+
+  if old_ext == ".ts" or old_ext == ".tsx" then
+    for _, ext in ipairs({ ".js", old_ext == ".tsx" and ".jsx" or nil }) do
+      -- A file of that name is what is meant, then
+      if not uv.fs_stat(old_stem .. ext) then
+        local kept = (new_ext == ".ts" or new_ext == ".tsx") and without_ext(new_file) .. ext
+        written[without_ext(old_file) .. ext] = kept or new_file
+      end
+    end
+  end
+
+  if old_stem:match("/index$") then
+    local is_index = new_stem ~= nil and new_stem:match("/index$") ~= nil
+    local short = without_ext(old_file)
+    written[short] = is_index and without_ext(new_file) or new_rel
+  end
+  return written
+end
+
 ---Get replacement patterns for specific filetype
 ---@param filetype string File type
 ---@param ref_file string Absolute path of the file being patched (only used
@@ -177,8 +220,9 @@ local function get_patterns_for_filetype(filetype, ref_file)
         if old_rel == "" or new_rel == "" then
           return line
         end
-        if answered_by_another(old_path, new_path, old_rel) then
-          return line
+        local written = written_out(old_path, new_path, ref_dir, new_rel)
+        if not answered_by_another(old_path, new_path, old_rel) then
+          written[old_rel] = new_rel
         end
         -- Part of a name here, but a separator or an escape in an import
         if old_rel:find("\\", 1, true) or new_rel:find("\\", 1, true) then
@@ -188,8 +232,8 @@ local function get_patterns_for_filetype(filetype, ref_file)
         -- from "path", import "path" (either quote). The path is compared, not
         -- put into a pattern: no character of a file name is special.
         local function rename(pre, open, spec, close)
-          if open == close and spec == old_rel then
-            return pre .. open .. new_rel .. close
+          if open == close and written[spec] then
+            return pre .. open .. written[spec] .. close
           end
           return nil
         end
