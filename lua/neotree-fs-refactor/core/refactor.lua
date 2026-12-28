@@ -7,6 +7,7 @@
 local scanner = require("neotree-fs-refactor.utils.scanner")
 local path_utils = require("neotree-fs-refactor.utils.path")
 local moves = require("neotree-fs-refactor.core.moves")
+local python_from = require("neotree-fs-refactor.core.python_from")
 
 local M = {}
 local api, fn, uv = vim.api, vim.fn, vim.uv
@@ -310,6 +311,12 @@ local function get_patterns_for_filetype(filetype, ref_file, on_lost)
           move = moves.new(ref_file, old_path, new_path, is_directory(old_path, new_path))
         end
 
+        local function lose()
+          if on_lost then
+            on_lost()
+          end
+        end
+
         ---@param name string
         ---@param from boolean Whether it stands in `from <name> import ...`
         ---@return string|nil new_name nil when it stays
@@ -326,23 +333,28 @@ local function get_patterns_for_filetype(filetype, ref_file, on_lost)
           else
             renamed, lost = moves.python_absolute_import(move, name, root, from)
           end
-          if lost and on_lost then
-            on_lost()
+          if lost then
+            lose()
           end
           return renamed
         end
 
-        -- from X import Y
-        local from_pattern = "(%f[%w_]from%s+)([%w_%.\128-\255]+)(%s+import%f[^%w_])"
-        if line:find(from_pattern) then
-          -- Y is a name inside X, not a module of its own: `import utils` in
-          -- `from foo import utils` has nothing to do with utils.py.
-          return (
-            line:gsub(from_pattern, function(pre, name, post)
-              local renamed = rename(name, true)
-              return renamed and pre .. renamed .. post or nil
-            end)
-          )
+        -- from X import Y: Y is a name inside X, not a module of its own.
+        -- `import utils` in `from foo import utils` is not the utils.py beside foo.
+        local rewritten, found = python_from.rewrite(line, function(name)
+          return rename(name, true)
+        end, function(module, name)
+          if not move then
+            return nil
+          end
+          local imported, lost = moves.python_imported_module(move, module, name, root)
+          if lost then
+            lose()
+          end
+          return imported
+        end, lose)
+        if found then
+          return rewritten
         end
 
         -- import X, import X as Y
@@ -819,7 +831,7 @@ function M.plan(old_path, new_path, config, cwd)
   warn_of_files(
     unnamed,
     old_path,
-    "%d file(s) have Python imports that no name can express after moving %s"
+    "%d file(s) have Python imports that cannot be updated after moving %s"
   )
   return plan
 end

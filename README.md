@@ -135,12 +135,18 @@ require("neotree-fs-refactor").check()
 - Only `require()`/`import` statements are rewritten — a later reference to
   the same module via a bound local name (e.g. Python's
   `pkg.util.shared.greet()` after `import pkg.util.shared`) is not.
-- Python: `from . import mod` and `from pkg import mod` do not follow when
-  `mod` itself is renamed or moved — whether `mod` is a module or a name inside
-  the package is not looked up. `from .mod import x` does.
+- Python: a renamed module keeps its old name in the file:
+  `from . import mod` becomes `from . import new as mod`. When it moves to
+  another package beside other names, it gets a statement of its own on the same
+  line (`from . import a; from .sub import mod`). A list that goes on in the next
+  line cannot be split like that: it stays, with a warning, and names in the
+  further lines of a list are not looked at.
+- Python: absolute names start at the working directory, or at the innermost
+  `src/` or directory with a `pyproject.toml` or `setup.py` around the renamed
+  file. The latter only counts for files of the same project.
 - Python: when no package holds both files after a move, a relative import
   becomes an absolute one. Its name starts at the outermost directory with an
-  `__init__.py`, or at the working directory when there is none. An import that
+  `__init__.py`, or as above when there is none. An import that
   no name can express any more (`my-dir/`) stays, with a warning.
 - TS/JS: path aliases (`@/x`) and paths outside of `import`, `export … from`
   and `require()` (`jest.mock("./x")`, `new URL("./x", …)`) are not rewritten.
