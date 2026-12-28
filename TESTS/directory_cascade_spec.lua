@@ -68,6 +68,10 @@ describe("a renamed or moved directory, in scripts", function()
     assert.equals("./knobs", specifier("./ui", "knobs", { ["ui.mts"] = "" }))
   end)
 
+  it("is not written into an import it would break", function()
+    assert.equals("./ui/a", specifier("./ui/a", "it's"))
+  end)
+
   it("is found by the scan without ripgrep, too", function()
     local executable = vim.fn.executable
     ---@diagnostic disable-next-line: duplicate-set-field
