@@ -102,8 +102,9 @@ local function scan_spec(target_path)
     return lua_needles(m), { "lua" }
   elseif ft == "python" then
     local m = path_util.path_to_python_module(target_path)
-    -- "from .mod import x" beside it, or from the package above
-    return m and { m, "." .. m:match("[^.]+$") }, { "py" }
+    -- Its last name is in every import: "from .mod import x", "from . import mod",
+    -- and "import pkg.mod" of a package below src/
+    return m and { m:match("[^.]+$") }, { "py" }
   elseif ft:match("^typescript") or ft:match("^javascript") then
     local base = path_util.filename(target_path):gsub("%.[tj]sx?$", "")
     local needles = { base }

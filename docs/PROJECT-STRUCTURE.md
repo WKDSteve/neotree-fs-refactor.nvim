@@ -10,6 +10,7 @@ neotree-fs-refactor.nvim/
 │       ├── core/
 │       │   ├── event_handlers.lua   # Neo-tree event integration
 │       │   ├── moves.lua            # What a move means for one import
+│       │   ├── python_from.lua      # Names behind "from x import"
 │       │   └── refactor.lua         # Core refactoring logic
 │       └── utils/
 │           ├── scanner.lua          # File reference scanner
@@ -36,6 +37,7 @@ init.lua
         ├─> core/refactor.lua
         │     ├─> core/moves.lua
         │     │     └─> utils/path.lua
+        │     ├─> core/python_from.lua
         │     ├─> utils/scanner.lua
         │     │     └─> utils/path.lua
         │     └─> utils/path.lua
@@ -67,6 +69,10 @@ init.lua
 ### `lua/neotree-fs-refactor/core/moves.lua`
 - Imports of files below a renamed directory (TS/JS, Python)
 - Relative imports of a file that was moved itself
+- Where absolute Python names start (`src/`, `pyproject.toml`)
+
+### `lua/neotree-fs-refactor/core/python_from.lua`
+- Rewrites the names of `from x import a, mod, b`
 
 ### `lua/neotree-fs-refactor/utils/scanner.lua`
 - File reference detection

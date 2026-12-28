@@ -6,9 +6,6 @@ how much it actually addresses a real limitation vs. being a nice-to-have.
 
 ## Known limitations to close
 
-- **`from . import mod` / `from pkg import mod` in Python.** They do not follow
-  when `mod` itself is renamed or moved: whether it is a module or a name inside
-  the package is not looked up. `from .mod import x` follows.
 - **Attribute-style references after `import`.** `import pkg.util.shared`
   followed later by `pkg.util.shared.greet()` only updates the `import` line,
   not the later attribute-access usage.

@@ -17,9 +17,8 @@
   of a name bound by one — e.g. after `import pkg.util.shared`, a later
   `pkg.util.shared.greet()` elsewhere in the same file is not rewritten. See
   [`docs/ROADMAP.md`](ROADMAP.md#known-limitations-to-close).
-- In Python, `from . import mod` and `from pkg import mod` do not follow when
-  `mod` itself is renamed or moved; `from .mod import x` does. Also tracked in
-  the roadmap.
+- In Python, `from pkg import mod` stays when `pkg/__init__.py` binds `mod` to
+  something else, as `from .mod import mod` does: then it is not the module.
 - Matching is pattern-based, not AST/treesitter — a `require()`/`import`
   split across multiple lines, or built from string concatenation, won't be
   recognized.
