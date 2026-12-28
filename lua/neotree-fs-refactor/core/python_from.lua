@@ -15,6 +15,10 @@ local NAME = "[%w_\128-\255]+"
 ---@field module string|nil The package it is in now, "" for none; nil when that did not change
 ---@field name string Its name there
 
+---@class Neotree.FSRefactor.OpenImport A statement that goes on in the next line
+---@field module string As it was before the rename
+---@field parentheses boolean Whether it goes on up to a ")", or by a backslash
+
 ---An imported name as it is written: "mod", " mod as m"
 ---@param text string
 ---@return string|nil space nil when it is something else, "*" for one
@@ -32,15 +36,21 @@ end
 ---@param names string From behind "import" up to a comment, a ";" or the end of the line
 ---@param imported fun(name: string): Neotree.FSRefactor.ImportedModule|nil
 ---@param on_lost fun()
+---@param parentheses boolean|nil For a further line of a statement: whether it is in parentheses
 ---@return string|nil kept The names that stay with the statement, nil when none does
 ---@return string|nil statement What the name that went elsewhere is imported by now
-local function rewrite_names(names, imported, on_lost)
+---@return boolean goes_on Whether the next line belongs to the statement
+---@return boolean in_parentheses
+local function rewrite_names(names, imported, on_lost, parentheses)
   local open, body, close = names:match("^(%s*%(?%s*)([^)\\\r]*)(.*)$")
   local list, space = body:match("^(.-)([%s,]*)$")
   close = space .. close
-  -- The rest of the statement is on the lines below
-  local cut_off = close:find("\\", 1, true)
-    or (open:find("(", 1, true) and not close:find(")", 1, true))
+  local in_parentheses = parentheses or open:find("(", 1, true) ~= nil
+  local goes_on = in_parentheses and not close:find(")", 1, true)
+    or not in_parentheses and close:find("\\", 1, true) ~= nil
+  -- No name can be taken out: it may be the only one, and what is on the other
+  -- lines is not known here
+  local cut_off = goes_on or parentheses ~= nil
 
   local kept, gone, module = {}, {}, nil
   for _, text in ipairs(vim.split(list, ",", { plain = true })) do
@@ -72,10 +82,10 @@ local function rewrite_names(names, imported, on_lost)
     statement = from .. table.concat(gone, ", ")
   end
   if #kept == 0 then
-    return nil, statement
+    return nil, statement, goes_on, in_parentheses
   end
   kept[1] = kept[1]:gsub("^%s+", "")
-  return open .. table.concat(kept, ",") .. close, statement
+  return open .. table.concat(kept, ",") .. close, statement, goes_on, in_parentheses
 end
 
 ---Rewrite every `from ... import ...` of a line
@@ -85,8 +95,9 @@ end
 ---@param on_lost fun() Called for a name that cannot be written any more
 ---@return string line
 ---@return boolean found Whether there is such a statement
+---@return Neotree.FSRefactor.OpenImport|nil open The last one, when it goes on in the next line
 function M.rewrite(line, rename, imported, on_lost)
-  local out, pos = {}, 1
+  local out, pos, open = {}, 1, nil
   while true do
     local start, _, module_at, module, module_end, names_at = line:find(STATEMENT, pos)
     if not start then
@@ -95,9 +106,10 @@ function M.rewrite(line, rename, imported, on_lost)
     local names = line:match("^[^#;]*", names_at)
     local after = names_at + #names
 
-    local kept, statement = rewrite_names(names, function(name)
+    local kept, statement, goes_on, parentheses = rewrite_names(names, function(name)
       return imported(module, name)
     end, on_lost)
+    open = goes_on and { module = module, parentheses = parentheses } or nil
     -- Spaces before a comment, the CR of a CRLF file
     local tail = names:match("%s*$")
 
@@ -113,7 +125,22 @@ function M.rewrite(line, rename, imported, on_lost)
     pos = after
   end
   out[#out + 1] = line:sub(pos)
-  return table.concat(out), pos > 1
+  return table.concat(out), pos > 1, open
+end
+
+---Rewrite a further line of a statement
+---@param line string
+---@param open Neotree.FSRefactor.OpenImport
+---@param imported fun(module: string, name: string): Neotree.FSRefactor.ImportedModule|nil See M.rewrite()
+---@param on_lost fun()
+---@return string line
+---@return Neotree.FSRefactor.OpenImport|nil open nil when the statement ends here
+function M.rewrite_further(line, open, imported, on_lost)
+  local names = line:match("^[^#;]*")
+  local kept, _, goes_on = rewrite_names(names, function(name)
+    return imported(open.module, name)
+  end, on_lost, open.parentheses)
+  return kept .. line:sub(#names + 1), goes_on and open or nil
 end
 
 return M

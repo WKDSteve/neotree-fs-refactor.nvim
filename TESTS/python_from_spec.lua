@@ -90,8 +90,32 @@ describe("a python module imported by name from its package", function()
     )
   end)
 
+  it("is renamed in the further lines of a list", function()
+    assert.equals(
+      "from . import (  # mod\n    a,\n\n    new as mod,  # mod\n    mod2,\n)\nmod, a\n",
+      python(
+        "from . import (  # mod\n    a,\n\n    mod,  # mod\n    mod2,\n)\nmod, a\n",
+        "pkg/new.py"
+      )
+    )
+    assert.equals(
+      "from . import a, \\\r\n  new as mod\r\nmod, a\r\n",
+      python("from . import a, \\\r\n  mod\r\nmod, a\r\n", "pkg/new.py")
+    )
+    assert.equals(
+      "from .sub import (\n  mod)\nfrom . import new as mod\n",
+      python("from .sub import (\n  mod)\nfrom . import mod\n", "pkg/new.py")
+    )
+  end)
+
   it("is reported when the statement goes on below", function()
-    for _, text in ipairs({ "from . import (mod,\n  a)\n", "from . import mod, \\\n  a\n" }) do
+    for _, text in ipairs({
+      "from . import (mod,\n  a)\n",
+      "from . import mod, \\\n  a\n",
+      "from . import (\n  a,\n  mod)\n",
+      "from . import (\n  mod\n)\n",
+      "from . import a, \\\n  mod\n",
+    }) do
       assert.equals(text, python(text, "pkg/sub/mod.py"))
       assert.is_true(F.said():find("x.py", 1, true) ~= nil, F.said())
     end

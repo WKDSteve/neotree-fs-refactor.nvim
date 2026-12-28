@@ -299,16 +299,21 @@ local function get_patterns_for_filetype(filetype, ref_file, on_lost)
     -- Python import patterns
     ---@type Neotree.FSRefactor.Move|nil Kept for the file, like above
     local move
+    ---@type Neotree.FSRefactor.OpenImport|nil A list of names that goes on in this line
+    local open
     table.insert(patterns, {
       replacer = function(line, old_path, new_path)
-        if not line:find("import", 1, true) then
+        if not open and not line:find("import", 1, true) then
           return line
         end
         local old_module = path_utils.path_to_python_module(old_path, root)
         local new_module = new_path and path_utils.path_to_python_module(new_path, root)
           or not new_path and GONE
-        if new_path and not move then
-          move = moves.new(ref_file, old_path, new_path, is_directory(old_path, new_path))
+        if not move then
+          -- A deleted file: any other name beside it finds what imports the old one
+          local to = new_path or path_utils.parent(old_path) .. "/deleted_module__.py"
+          local directory = new_path ~= nil and is_directory(old_path, new_path)
+          move = moves.new(ref_file, old_path, to, directory)
         end
 
         local function lose()
@@ -324,9 +329,6 @@ local function get_patterns_for_filetype(filetype, ref_file, on_lost)
           if old_module and name == old_module then
             return new_module or nil
           end
-          if not move then
-            return nil
-          end
           local renamed, lost
           if vim.startswith(name, ".") then
             renamed, lost = moves.python_relative_import(move, name, root)
@@ -341,18 +343,21 @@ local function get_patterns_for_filetype(filetype, ref_file, on_lost)
 
         -- from X import Y: Y is a name inside X, not a module of its own.
         -- `import utils` in `from foo import utils` is not the utils.py beside foo.
-        local rewritten, found = python_from.rewrite(line, function(name)
-          return rename(name, true)
-        end, function(module, name)
-          if not move then
-            return nil
-          end
+        local function imported_module(module, name)
           local imported, lost = moves.python_imported_module(move, module, name, root)
           if lost then
             lose()
           end
           return imported
-        end, lose)
+        end
+        if open then
+          line, open = python_from.rewrite_further(line, open, imported_module, lose)
+          return line
+        end
+        local rewritten, found
+        rewritten, found, open = python_from.rewrite(line, function(name)
+          return rename(name, true)
+        end, imported_module, lose)
         if found then
           return rewritten
         end
