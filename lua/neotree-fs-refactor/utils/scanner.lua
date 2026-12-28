@@ -85,6 +85,11 @@ local function lua_needles(module)
   return needles
 end
 
+local SCRIPTS = { "py", "ts", "tsx", "js", "jsx" }
+
+--- What can have relative imports of its own
+local IMPORTING = { "py", "pyi", "ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs" }
+
 --- Pick the search needles + extension whitelist for a rename, based on the
 --- renamed file's own filetype.
 ---@param target_path string
@@ -97,7 +102,8 @@ local function scan_spec(target_path)
     return lua_needles(m), { "lua" }
   elseif ft == "python" then
     local m = path_util.path_to_python_module(target_path)
-    return m and { m }, { "py" }
+    -- "from .mod import x" beside it, or from the package above
+    return m and { m, "." .. m:match("[^.]+$") }, { "py" }
   elseif ft:match("^typescript") or ft:match("^javascript") then
     local base = path_util.filename(target_path):gsub("%.[tj]sx?$", "")
     local needles = { base }
@@ -128,8 +134,9 @@ end
 ---@param needles string[]
 ---@param exts string[]
 ---@param max_file_size number
+---@param start string Directory to search, root or one that was moved
 ---@return string[]
-local function scan_with_rg(root, needles, exts, max_file_size)
+local function scan_with_rg(root, needles, exts, max_file_size, start)
   local cmd = { "rg", "--files-with-matches", "--fixed-strings", "--color=never" }
   cmd[#cmd + 1] = ("--max-filesize=%d"):format(max_file_size)
   for _, ext in ipairs(exts) do
@@ -146,7 +153,7 @@ local function scan_with_rg(root, needles, exts, max_file_size)
     cmd[#cmd + 1] = needle
   end
   cmd[#cmd + 1] = "--"
-  cmd[#cmd + 1] = root
+  cmd[#cmd + 1] = start
 
   -- Argv form (no shell in between): nothing to quote/escape, and no
   -- dependency on &shell being cmd.exe-compatible.
@@ -173,8 +180,9 @@ end
 ---@param needles string[]
 ---@param exts string[]
 ---@param max_file_size number
+---@param start string Directory to search, root or one that was moved
 ---@return string[]
-local function scan_with_lua_walk(root, needles, exts, max_file_size)
+local function scan_with_lua_walk(root, needles, exts, max_file_size, start)
   local ext_set = {}
   for _, e in ipairs(exts) do
     ext_set[e] = true
@@ -227,8 +235,33 @@ local function scan_with_lua_walk(root, needles, exts, max_file_size)
     end
   end
 
-  walk(root)
+  walk(start)
   return files
+end
+
+---@param config Neotree.FSRefactor.Config?
+---@return number bytes
+local function size_limit(config)
+  return config and config.max_file_size or (1024 * 1024)
+end
+
+---@param cwd string Project root
+---@param needles string[]
+---@param exts string[]
+---@param config Neotree.FSRefactor.Config
+---@param dir string Directory to search
+---@return string[]
+local function scan(cwd, needles, exts, config, dir)
+  local files
+  if vim.fn.executable("rg") == 1 then
+    files = scan_with_rg(cwd, needles, exts, size_limit(config), dir)
+  else
+    logger.debug("ripgrep not found, using pure-Lua directory walk")
+    files = scan_with_lua_walk(cwd, needles, exts, size_limit(config), dir)
+  end
+  return vim.tbl_filter(function(file)
+    return not M.is_ignored(cwd, file, config)
+  end, files)
 end
 
 --- Find files that plausibly reference `target_path`, scoped to its own
@@ -236,25 +269,38 @@ end
 ---@param cwd string Directory to scan
 ---@param target_path string Path being renamed/moved
 ---@param config Neotree.FSRefactor.Config Plugin configuration
+---@param is_directory boolean|nil It is a directory: what lies below it can be imported from any language
 ---@return string[] List of candidate file paths
-function M.find_files_with_references(cwd, target_path, config)
+function M.find_files_with_references(cwd, target_path, config, is_directory)
   local needles, exts = scan_spec(target_path)
+  if is_directory then
+    needles = vim.list_extend({ path_util.filename(target_path) }, needles or {})
+    exts = vim.list_extend(vim.list_slice(SCRIPTS), exts or {})
+  end
   if not needles or needles[1] == "" or not exts then
     logger.debug("No search pattern for " .. tostring(target_path) .. ", skipping scan")
     return {}
   end
+  return scan(cwd, needles, exts, config, cwd)
+end
 
-  local max_file_size = config and config.max_file_size or (1024 * 1024)
-  local files
-  if vim.fn.executable("rg") == 1 then
-    files = scan_with_rg(cwd, needles, exts, max_file_size)
-  else
-    logger.debug("ripgrep not found, using pure-Lua directory walk")
-    files = scan_with_lua_walk(cwd, needles, exts, max_file_size)
+--- The files at or below a moved path that may have relative imports of their own.
+---@param cwd string Project root
+---@param path string Where they are now
+---@param config Neotree.FSRefactor.Config Plugin configuration
+---@return string[] List of candidate file paths
+function M.find_moved_files(cwd, path, config)
+  local stat = vim.uv.fs_stat(path)
+  if not stat then
+    return {}
   end
-  return vim.tbl_filter(function(file)
-    return not M.is_ignored(cwd, file, config)
-  end, files)
+  if stat.type == "directory" then
+    return scan(cwd, { "import", "from", "require" }, IMPORTING, config, path)
+  end
+  local wanted = vim.list_contains(IMPORTING, path:match("%.(%w+)$"))
+    and stat.size <= size_limit(config)
+    and not M.is_ignored(cwd, path, config)
+  return wanted and { path } or {}
 end
 
 return M
