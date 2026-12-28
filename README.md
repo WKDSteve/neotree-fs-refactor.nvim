@@ -138,9 +138,8 @@ require("neotree-fs-refactor").check()
 - Python: a renamed module keeps its old name in the file:
   `from . import mod` becomes `from . import new as mod`. When it moves to
   another package beside other names, it gets a statement of its own on the same
-  line (`from . import a; from .sub import mod`). A list that goes on in the next
-  line cannot be split like that: it stays, with a warning, and names in the
-  further lines of a list are not looked at.
+  line (`from . import a; from .sub import mod`). A list over several lines
+  cannot be split like that: it stays, with a warning.
 - Python: absolute names start at the working directory, or at the innermost
   `src/` or directory with a `pyproject.toml` or `setup.py` around the renamed
   file. The latter only counts for files of the same project.
@@ -152,7 +151,7 @@ require("neotree-fs-refactor").check()
   and `require()` (`jest.mock("./x")`, `new URL("./x", …)`) are not rewritten.
 - No AST/treesitter parsing — matching is pattern-based, so requires/imports
   split across multiple lines or built from string concatenation aren't
-  recognized.
+  recognized. The names of a Python `from … import (…)` list are.
 
 See [`docs/ROADMAP.md`](docs/ROADMAP.md) for what's planned to address these.
 

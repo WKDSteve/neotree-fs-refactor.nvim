@@ -28,6 +28,22 @@ describe("delete", function()
     assert.equals("", delete("u.py", { ["x.py"] = "sum = 1\n" }))
   end)
 
+  it("knows every form of a python import", function()
+    for _, text in ipairs({
+      "from . import u\n",
+      "from .u import f\n",
+      "from . import (\n  a,\n  u,\n)\n",
+      "from p import u\n",
+      "import p.u\n",
+    }) do
+      local said = delete("src/p/u.py", { ["src/p/x.py"] = text, ["src/p/a.py"] = "" })
+      assert.is_true(said:find("1 file(s)", 1, true) ~= nil, text .. said)
+    end
+    for _, text in ipairs({ "from . import a, uu\n", "from .a import u\n", "from .uu import f\n" }) do
+      assert.equals("", delete("src/p/u.py", { ["src/p/x.py"] = text, ["src/p/a.py"] = "" }))
+    end
+  end)
+
   it("names the files", function()
     local said = delete("lua/a/b.lua", { ["x.lua"] = 'require("a.b")\n', ["y.lua"] = "-- a.b\n", ["z.lua"] = 'require"a/b"\n' })
     assert.is_true(said:find("2 file(s) still reference", 1, true) ~= nil, said)

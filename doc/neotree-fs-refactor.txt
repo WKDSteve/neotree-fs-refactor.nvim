@@ -137,9 +137,8 @@ way), and the plugin's enabled/disabled state.
   • Python: a renamed module keeps its old name in the file:
     `from . import mod` becomes `from . import new as mod`. When it moves to
     another package beside other names, it gets a statement of its own on the
-    same line. A list that goes on in the next line cannot be split like that:
-    it stays, with a warning, and names in the further lines of a list are not
-    looked at.
+    same line. A list over several lines cannot be split like that: it stays,
+    with a warning.
   • Python: absolute names start at the working directory, or at the innermost
     `src/` or directory with a `pyproject.toml` or `setup.py` around the
     renamed file. The latter only counts for files of the same project.
@@ -152,6 +151,6 @@ way), and the plugin's enabled/disabled state.
     rewritten.
   • No AST/treesitter parsing — matching is pattern-based, so requires/imports
     split across multiple lines or built from string concatenation aren't
-    recognized.
+    recognized. The names of a Python `from … import (…)` list are.
 
 vim:tw=78:ts=8:ft=help:norl:
