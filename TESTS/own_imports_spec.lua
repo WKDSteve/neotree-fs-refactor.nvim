@@ -162,6 +162,37 @@ describe("a moved python file", function()
   end)
 end)
 
+describe("a python module that shares its name", function()
+  after_each(F.done)
+
+  it("stays where the package of that name is meant", function()
+    local text = "from .u import f\n"
+    local files = { ["p/__init__.py"] = "", ["p/u.py"] = "", ["p/x.py"] = text }
+    files["p/u/__init__.py"] = ""
+    assert.equals(text, after(files, "p/u.py", "p/v.py", "p/x.py"))
+  end)
+
+  it("is meant before a plain directory of that name", function()
+    local text = "from .u import f\nfrom .u.a import g\n"
+    local files = { ["p/__init__.py"] = "", ["p/u.py"] = "", ["p/u/a.py"] = "", ["p/x.py"] = text }
+    assert.equals("from .u import f\nfrom .v.a import g\n", after(files, "p/u", "p/v", "p/x.py"))
+  end)
+
+  it("is named from its directory when the file moves into the one beside it", function()
+    local files = { ["p/__init__.py"] = "", ["p/u.py"] = "", ["p/x.py"] = "from .u import f\n" }
+    files["p/u/a.py"] = ""
+    assert.equals("from ..u import f\n", after(files, "p/x.py", "p/u/x.py"))
+  end)
+
+  it("stays beside an __init__.py that moves alone", function()
+    local files = { ["p/__init__.py"] = "from . import m\nfrom .m import f\n", ["p/m.py"] = "" }
+    assert.equals(
+      "from p import m\nfrom p.m import f\n",
+      after(files, "p/__init__.py", "q/__init__.py")
+    )
+  end)
+end)
+
 describe("a moved directory", function()
   after_each(F.done)
 
