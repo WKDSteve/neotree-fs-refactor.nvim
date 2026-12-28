@@ -9,6 +9,7 @@ neotree-fs-refactor.nvim/
 │       ├── init.lua                 # Plugin entry point & setup
 │       ├── core/
 │       │   ├── event_handlers.lua   # Neo-tree event integration
+│       │   ├── moves.lua            # What a move means for one import
 │       │   └── refactor.lua         # Core refactoring logic
 │       └── utils/
 │           ├── scanner.lua          # File reference scanner
@@ -33,6 +34,8 @@ neotree-fs-refactor.nvim/
 init.lua
   └─> core/event_handlers.lua
         ├─> core/refactor.lua
+        │     ├─> core/moves.lua
+        │     │     └─> utils/path.lua
         │     ├─> utils/scanner.lua
         │     │     └─> utils/path.lua
         │     └─> utils/path.lua
@@ -60,6 +63,10 @@ init.lua
 - Updates references in files on disk
 - Language-specific pattern matching
 - Statistics tracking
+
+### `lua/neotree-fs-refactor/core/moves.lua`
+- Imports of files below a renamed directory (TS/JS, Python)
+- Relative imports of a file that was moved itself
 
 ### `lua/neotree-fs-refactor/utils/scanner.lua`
 - File reference detection

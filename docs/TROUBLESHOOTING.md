@@ -17,9 +17,8 @@
   of a name bound by one — e.g. after `import pkg.util.shared`, a later
   `pkg.util.shared.greet()` elsewhere in the same file is not rewritten. See
   [`docs/ROADMAP.md`](ROADMAP.md#known-limitations-to-close).
-- For Python/TypeScript/JavaScript, renaming a *directory* only updates
-  references to files renamed directly inside it, not a cascade to every
-  file nested under it (Lua directory renames do cascade). Also tracked in
+- In Python, `from . import mod` and `from pkg import mod` do not follow when
+  `mod` itself is renamed or moved; `from .mod import x` does. Also tracked in
   the roadmap.
 - Matching is pattern-based, not AST/treesitter — a `require()`/`import`
   split across multiple lines, or built from string concatenation, won't be

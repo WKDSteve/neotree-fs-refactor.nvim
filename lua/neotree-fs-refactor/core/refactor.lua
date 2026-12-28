@@ -6,6 +6,7 @@
 
 local scanner = require("neotree-fs-refactor.utils.scanner")
 local path_utils = require("neotree-fs-refactor.utils.path")
+local moves = require("neotree-fs-refactor.core.moves")
 
 local M = {}
 local api, fn, uv = vim.api, vim.fn, vim.uv
@@ -126,10 +127,11 @@ end
 ---@param old_path string
 ---@param new_path string|nil nil: deleted
 ---@param ref_file string The importing file
+---@param was_dir string Its directory before the rename
+---@param now_dir string Its directory after it
 ---@param new_rel string The new specifier in its short form
 ---@return table<string, string> written Old specifier -> new one
-local function written_out(old_path, new_path, ref_file, new_rel)
-  local ref_dir = path_utils.parent(ref_file)
+local function written_out(old_path, new_path, ref_file, was_dir, now_dir, new_rel)
   local written = {}
   local old_stem, old_ext = old_path:match("^(.*)(%.[tj]sx?)$")
   if not old_stem then
@@ -139,8 +141,8 @@ local function written_out(old_path, new_path, ref_file, new_rel)
   if new_path then
     new_stem, new_ext = new_path:match("^(.*)(%.[tj]sx?)$")
   end
-  local old_file = path_utils.to_relative_file(old_path, ref_dir)
-  local new_file = new_path and path_utils.to_relative_file(new_path, ref_dir) or GONE
+  local old_file = path_utils.to_relative_file(old_path, was_dir)
+  local new_file = new_path and path_utils.to_relative_file(new_path, now_dir) or GONE
   -- In TypeScript "./foo.js" also stands for a foo.ts, which then stays
   local meant_typescript = (old_ext == ".js" or old_ext == ".jsx")
     and ref_file:match("%.[mc]?tsx?$") ~= nil
@@ -171,13 +173,39 @@ local function written_out(old_path, new_path, ref_file, new_rel)
   return written
 end
 
+---The specifiers of a script that mean a renamed file, or a deleted path
+---@param old_path string
+---@param new_path string|nil nil: deleted
+---@param ref_file string The importing file
+---@param was_dir string Its directory before the rename
+---@param now_dir string Its directory after it
+---@return table<string, string> written Old specifier -> new one
+local function script_specifiers(old_path, new_path, ref_file, was_dir, now_dir)
+  local old_rel = path_utils.to_relative_import(old_path, was_dir)
+  local new_rel = new_path and path_utils.to_relative_import(new_path, now_dir) or GONE
+  -- Part of a name here, but a separator or an escape in an import
+  if
+    old_rel == ""
+    or new_rel == ""
+    or old_rel:find("\\", 1, true)
+    or new_rel:find("\\", 1, true)
+  then
+    return {}
+  end
+  local written = written_out(old_path, new_path, ref_file, was_dir, now_dir, new_rel)
+  if not answered_by_another(old_path, new_path, old_rel) then
+    written[old_rel] = new_rel
+  end
+  return written
+end
+
 ---Get replacement patterns for specific filetype
 ---@param filetype string File type
----@param ref_file string Absolute path of the file being patched (only used
----                       for TS/JS, where the import specifier is relative to
----                       this file, not to old_path/new_path themselves)
----@return table|nil patterns List of pattern configurations
-local function get_patterns_for_filetype(filetype, ref_file)
+---@param ref_file string Absolute path of the file being patched: a relative
+---                       import starts there, not at old_path/new_path
+---@param on_lost fun()|nil Called for an import that no name can express any more
+---@return table[] patterns List of pattern configurations
+local function get_patterns_for_filetype(filetype, ref_file, on_lost)
   local patterns = {}
 
   if filetype == "lua" then
@@ -218,9 +246,13 @@ local function get_patterns_for_filetype(filetype, ref_file)
     })
   elseif filetype:match("^typescript") or filetype:match("^javascript") then
     -- TypeScript/JavaScript import patterns
+    -- Worked out at the first import and kept for the file: it asks the file system
+    ---@type table<string, string>|nil
+    local written
+    ---@type Neotree.FSRefactor.Move|nil
+    local move
     table.insert(patterns, {
       replacer = function(line, old_path, new_path)
-        -- What follows asks the file system: not for every line of a project
         if
           not line:find("from", 1, true)
           and not line:find("import", 1, true)
@@ -228,29 +260,22 @@ local function get_patterns_for_filetype(filetype, ref_file)
         then
           return line
         end
-        local ref_dir = path_utils.parent(ref_file)
-        local old_rel = path_utils.to_relative_import(old_path, ref_dir)
-        local new_rel = new_path and path_utils.to_relative_import(new_path, ref_dir) or GONE
-
-        if old_rel == "" or new_rel == "" then
-          return line
-        end
-        local written = written_out(old_path, new_path, ref_file, new_rel)
-        if not answered_by_another(old_path, new_path, old_rel) then
-          written[old_rel] = new_rel
-        end
-        -- Part of a name here, but a separator or an escape in an import
-        if old_rel:find("\\", 1, true) or new_rel:find("\\", 1, true) then
-          return line
+        if not written then
+          local directory = new_path ~= nil and is_directory(old_path, new_path)
+          move = new_path and moves.new(ref_file, old_path, new_path, directory) or nil
+          local ref_dir = path_utils.parent(ref_file)
+          local was_dir = move and move.was_dir or ref_dir
+          local now_dir = move and move.now_dir or ref_dir
+          written = directory and {}
+            or script_specifiers(old_path, new_path, ref_file, was_dir, now_dir)
         end
 
         -- from "path", import "path" (either quote). The path is compared, not
         -- put into a pattern: no character of a file name is special.
         local function rename(pre, open, spec, close)
-          if open == close and written[spec] then
-            return pre .. open .. written[spec] .. close
-          end
-          return nil
+          local renamed = open == close
+            and (written[spec] or move and moves.script_import(move, spec))
+          return renamed and pre .. open .. renamed .. close or nil
         end
         line = line:gsub("(from%s+)([\"'])([^\"']*)([\"'])", rename)
         line = line:gsub("(import%s+)([\"'])([^\"']*)([\"'])", rename)
@@ -271,14 +296,40 @@ local function get_patterns_for_filetype(filetype, ref_file)
     })
   elseif filetype == "python" then
     -- Python import patterns
+    ---@type Neotree.FSRefactor.Move|nil Kept for the file, like above
+    local move
     table.insert(patterns, {
       replacer = function(line, old_path, new_path)
+        if not line:find("import", 1, true) then
+          return line
+        end
         local old_module = path_utils.path_to_python_module(old_path, root)
         local new_module = new_path and path_utils.path_to_python_module(new_path, root)
           or not new_path and GONE
+        if new_path and not move then
+          move = moves.new(ref_file, old_path, new_path, is_directory(old_path, new_path))
+        end
 
-        if not old_module or not new_module or old_module == "" or new_module == "" then
-          return line
+        ---@param name string
+        ---@param from boolean Whether it stands in `from <name> import ...`
+        ---@return string|nil new_name nil when it stays
+        local function rename(name, from)
+          if old_module and name == old_module then
+            return new_module or nil
+          end
+          if not move then
+            return nil
+          end
+          local renamed, lost
+          if vim.startswith(name, ".") then
+            renamed, lost = moves.python_relative_import(move, name, root)
+          else
+            renamed, lost = moves.python_absolute_import(move, name, root, from)
+          end
+          if lost and on_lost then
+            on_lost()
+          end
+          return renamed
         end
 
         -- from X import Y
@@ -288,7 +339,8 @@ local function get_patterns_for_filetype(filetype, ref_file)
           -- `from foo import utils` has nothing to do with utils.py.
           return (
             line:gsub(from_pattern, function(pre, name, post)
-              return name == old_module and pre .. new_module .. post or nil
+              local renamed = rename(name, true)
+              return renamed and pre .. renamed .. post or nil
             end)
           )
         end
@@ -296,7 +348,8 @@ local function get_patterns_for_filetype(filetype, ref_file)
         -- import X, import X as Y
         line = line:gsub("(%f[%w_]import%s+)([%w_%.\128-\255]+)()", function(pre, name, after)
           local whole = after > #line or line:match("^[%s,]", after)
-          return whole and name == old_module and pre .. new_module or nil
+          local renamed = whole and rename(name, false)
+          return renamed and pre .. renamed or nil
         end)
 
         -- import a, X: the further names of the list, up to a comment or ";"
@@ -304,7 +357,8 @@ local function get_patterns_for_filetype(filetype, ref_file)
         if list then
           list = list:gsub("(,%s*)([%w_%.\128-\255]+)()", function(pre, name, after)
             local whole = after > #list or list:match("^[%s,]", after)
-            return whole and name == old_module and pre .. new_module or nil
+            local renamed = whole and rename(name, false)
+            return renamed and pre .. renamed or nil
           end)
           line = list .. rest
         end
@@ -317,32 +371,21 @@ local function get_patterns_for_filetype(filetype, ref_file)
   return patterns
 end
 
----Replace path references in a single line
----@param line string Line content
+---What replaces the path references in the lines of one file
 ---@param old_path string Path to replace
 ---@param new_path string|nil Replacement path, nil when the old one was deleted
 ---@param filetype string File type for context
 ---@param ref_file string Absolute path of the file being patched
----@return string modified_line Line with replacements applied
-local function replace_path_in_line(line, old_path, new_path, filetype, ref_file)
-  local patterns = get_patterns_for_filetype(filetype, ref_file)
-
-  -- Type guard: Ensure patterns is a table
-  if not patterns or type(patterns) ~= "table" then
-    notify.warn(string.format("No patterns found for filetype: %s", filetype))
+---@param on_lost fun()|nil Called for an import that no name can express any more
+---@return fun(line: string): string replace Line -> line with replacements applied
+local function line_replacer(old_path, new_path, filetype, ref_file, on_lost)
+  local patterns = get_patterns_for_filetype(filetype, ref_file, on_lost)
+  return function(line)
+    for _, pattern_info in ipairs(patterns) do
+      line = pattern_info.replacer(line, old_path, new_path)
+    end
     return line
   end
-
-  local modified = line
-
-  for _, pattern_info in ipairs(patterns) do
-    local result = pattern_info.replacer(modified, old_path, new_path)
-    if result ~= modified then
-      modified = result
-    end
-  end
-
-  return modified
 end
 
 ---One spelling for the file a path leads to, to compare a buffer with a file
@@ -351,6 +394,30 @@ end
 local function file_key(path)
   -- A real path: a directory "$NAME" is not the one the variable names
   return vim.fs.normalize(uv.fs_realpath(path) or path, { expand_env = false })
+end
+
+---A path the way the working directory spells it, when it lies in there:
+---neo-tree may have come through a symbolic link, or write the drive letter
+---of Windows differently.
+---@param path string
+---@return string path
+---@return boolean inside Whether it lies in the working directory
+local function in_cwd(path)
+  path = path_utils.normalize(path)
+  local cwd = path_utils.normalize(root)
+  -- The path itself may be gone, its directory can be, too
+  local dir, rest = path, ""
+  while not uv.fs_stat(dir) and path_utils.parent(dir) ~= dir do
+    rest = "/" .. path_utils.filename(dir) .. rest
+    dir = path_utils.parent(dir)
+  end
+  local real, real_cwd = file_key(dir) .. rest, file_key(cwd)
+  for _, pair in ipairs({ { path, cwd }, { real, real_cwd } }) do
+    if vim.startswith(pair[1], pair[2] .. "/") then
+      return cwd .. pair[1]:sub(#pair[2] + 1), true
+    end
+  end
+  return path, not path_utils.is_absolute(path)
 end
 
 ---Whether a buffer shows a file: no scratch or preview buffer, and not a
@@ -370,11 +437,15 @@ end
 ---@param new_path string
 ---@param ft string
 ---@param ref_file string
+---@param lost table<string, boolean> Gets ref_file when no name can express one of its imports any more
 ---@return Neotree.FSRefactor.Change[]
-local function find_changes(lines, old_path, new_path, ft, ref_file)
+local function find_changes(lines, old_path, new_path, ft, ref_file, lost)
   local changes = {}
+  local replace = line_replacer(old_path, new_path, ft, ref_file, function()
+    lost[ref_file] = true
+  end)
   for row, line in ipairs(lines) do
-    local new_line = replace_path_in_line(line, old_path, new_path, ft, ref_file)
+    local new_line = replace(line)
     if new_line ~= line then
       -- Without the CR of a CRLF file: a buffer on the same file has none
       changes[#changes + 1] =
@@ -406,9 +477,10 @@ end
 ---@param old_path string Original path
 ---@param new_path string New path
 ---@param config Neotree.FSRefactor.Config Configuration
+---@param lost table<string, boolean> See find_changes()
 ---@return Neotree.FSRefactor.Entry[] entries
 ---@return table<string, boolean> seen file_key of every buffer looked at
-local function plan_buffers(old_path, new_path, config)
+local function plan_buffers(old_path, new_path, config, lost)
   local entries, seen = {}, {}
 
   for _, bufnr in ipairs(api.nvim_list_bufs()) do
@@ -428,7 +500,8 @@ local function plan_buffers(old_path, new_path, config)
       -- Skip if filetype not in config
       if config.file_types[ft] and not scanner.is_ignored(root, buf_path, config) then
         local lines = api.nvim_buf_get_lines(bufnr, 0, -1, false)
-        local changes = find_changes(lines, old_path, new_path, ft, buf_path)
+        local ref_file = in_cwd(buf_path)
+        local changes = find_changes(lines, old_path, new_path, ft, ref_file, lost)
         if #changes > 0 then
           entries[#entries + 1] = { path = buf_path, buffer = true, changes = changes }
         end
@@ -495,9 +568,10 @@ end
 ---@param old_path string Original path to replace
 ---@param new_path string New path
 ---@param config Neotree.FSRefactor.Config Configuration
+---@param lost table<string, boolean> See find_changes()
 ---@return Neotree.FSRefactor.Entry|nil entry
 ---@return string|nil err Why the file could not be looked at
-local function plan_file(file_path, old_path, new_path, config)
+local function plan_file(file_path, old_path, new_path, config, lost)
   local ft = path_utils.get_filetype_from_extension(file_path)
   if not config.file_types[ft] then
     return nil
@@ -506,7 +580,7 @@ local function plan_file(file_path, old_path, new_path, config)
   if not content then
     return nil, read_err or "cannot be read"
   end
-  local changes = find_changes(split_lines(content), old_path, new_path, ft, file_path)
+  local changes = find_changes(split_lines(content), old_path, new_path, ft, file_path, lost)
   return #changes > 0 and { path = file_path, buffer = false, changes = changes } or nil
 end
 
@@ -591,8 +665,9 @@ end
 local function refers_to(file_path, target_path, config)
   local ft = path_utils.get_filetype_from_extension(file_path)
   local content = config.file_types[ft] and read_bytes(file_path)
+  local replace = line_replacer(target_path, nil, ft, file_path)
   for _, line in ipairs(content and vim.split(content, "\n", { plain = true }) or {}) do
-    if replace_path_in_line(line, target_path, nil, ft, file_path) ~= line then
+    if replace(line) ~= line then
       return true
     end
   end
@@ -617,14 +692,11 @@ local function loses_its_name(old_path, new_path)
   return has_backslash(new_path) and not has_backslash(old_path)
 end
 
----Warn about the project files that refer to a path
+---Warn about files that refer to a path
+---@param files string[]
 ---@param path string
----@param config Neotree.FSRefactor.Config Configuration
 ---@param message string Format with the number of files and the path
-local function warn_of_references(path, config, message)
-  local files = vim.tbl_filter(function(file_path)
-    return refers_to(file_path, path, config)
-  end, scanner.find_files_with_references(root, path, config))
+local function warn_of_files(files, path, message)
   if #files == 0 then
     return
   end
@@ -637,28 +709,40 @@ local function warn_of_references(path, config, message)
   )
 end
 
----A path the way the working directory spells it, when it lies in there:
----neo-tree may have come through a symbolic link, or write the drive letter
----of Windows differently.
+---Warn about the project files that refer to a path
 ---@param path string
----@return string path
----@return boolean inside Whether it lies in the working directory
-local function in_cwd(path)
-  path = path_utils.normalize(path)
-  local cwd = path_utils.normalize(root)
-  -- The path itself may be gone, its directory can be, too
-  local dir, rest = path, ""
-  while not uv.fs_stat(dir) and path_utils.parent(dir) ~= dir do
-    rest = "/" .. path_utils.filename(dir) .. rest
-    dir = path_utils.parent(dir)
+---@param config Neotree.FSRefactor.Config Configuration
+---@param message string Format with the number of files and the path
+local function warn_of_references(path, config, message)
+  local files = vim.tbl_filter(function(file_path)
+    return refers_to(file_path, path, config)
+  end, scanner.find_files_with_references(root, path, config))
+  warn_of_files(files, path, message)
+end
+
+---The project files a rename may change: those that may refer to the path, and
+---those that were moved into another directory themselves
+---@param old_path string
+---@param new_path string
+---@param config Neotree.FSRefactor.Config
+---@return string[]
+local function project_files(old_path, new_path, config)
+  local directory = is_directory(old_path, new_path)
+  local files = scanner.find_files_with_references(root, old_path, config, directory)
+  if path_utils.parent(old_path) == path_utils.parent(new_path) then
+    return files
   end
-  local real, real_cwd = file_key(dir) .. rest, file_key(cwd)
-  for _, pair in ipairs({ { path, cwd }, { real, real_cwd } }) do
-    if vim.startswith(pair[1], pair[2] .. "/") then
-      return cwd .. pair[1]:sub(#pair[2] + 1), true
+  local seen = {}
+  for _, file_path in ipairs(files) do
+    seen[file_path] = true
+  end
+  local at = uv.fs_stat(new_path) and new_path or old_path
+  for _, file_path in ipairs(scanner.find_moved_files(root, at, config)) do
+    if not seen[file_path] then
+      files[#files + 1] = file_path
     end
   end
-  return path, not path_utils.is_absolute(path)
+  return files
 end
 
 ---Work out what a rename changes, without changing anything. Warns about what
@@ -697,7 +781,9 @@ function M.plan(old_path, new_path, config, cwd)
 
   -- Open buffers first
   local seen
-  plan.entries, seen = plan_buffers(old_path, new_path, config)
+  ---@type table<string, boolean>
+  local lost = {}
+  plan.entries, seen = plan_buffers(old_path, new_path, config, lost)
 
   -- The project is the working directory. A module of another project is not
   -- what is required here, even when it has the same name.
@@ -712,7 +798,7 @@ function M.plan(old_path, new_path, config, cwd)
   end
 
   -- Then the project files
-  local files = scanner.find_files_with_references(root, old_path, config)
+  local files = project_files(old_path, new_path, config)
   plan.candidates = #files
 
   for _, file_path in ipairs(files) do
@@ -720,7 +806,7 @@ function M.plan(old_path, new_path, config, cwd)
     -- takes a pattern, "[x].lua" does not find itself and "x.lua" finds
     -- "x.lua.bak".
     if not seen[file_key(file_path)] then
-      local entry, err = plan_file(file_path, old_path, new_path, config)
+      local entry, err = plan_file(file_path, old_path, new_path, config, lost)
       if err then
         notify.warn(str_fmt("Not updated: %s (%s)", fnamemodify(file_path, ":~:."), err))
       end
@@ -728,6 +814,13 @@ function M.plan(old_path, new_path, config, cwd)
     end
   end
 
+  local unnamed = vim.tbl_keys(lost)
+  table.sort(unnamed)
+  warn_of_files(
+    unnamed,
+    old_path,
+    "%d file(s) have Python imports that no name can express after moving %s"
+  )
   return plan
 end
 

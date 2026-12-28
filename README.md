@@ -23,8 +23,12 @@ once you have seen the changes and confirmed them.
   relative TS/JS imports (computed correctly per referencing file, not a
   single global guess).
 - **Directory renames cascade**: renaming `testfs/rem` → `testfs/remolus`
-  also updates `require("testfs.rem.da")` → `require("testfs.remolus.da")`
-  (Lua only for now — see [Known limitations](#known-limitations)).
+  also updates `require("testfs.rem.da")` → `require("testfs.remolus.da")`,
+  and in the same way `from "./rem/da"` in TS/JS and `from testfs.rem.da
+  import x` or `from .rem.da import x` in Python.
+- **A moved file keeps its own imports working**: its relative TS/JS and
+  Python imports are rewritten to lead to the same files from the new place.
+  Between the files of a moved directory they stay as they are.
 - **No hard external dependency**: uses ripgrep when it's on `$PATH` for a
   fast project scan, and falls back to a pure-Lua directory walk otherwise.
 - **Delete warnings**: notifies you when a deleted file still has references
@@ -131,8 +135,15 @@ require("neotree-fs-refactor").check()
 - Only `require()`/`import` statements are rewritten — a later reference to
   the same module via a bound local name (e.g. Python's
   `pkg.util.shared.greet()` after `import pkg.util.shared`) is not.
-- Directory-rename submodule cascading (see Features above) currently only
-  applies to Lua.
+- Python: `from . import mod` and `from pkg import mod` do not follow when
+  `mod` itself is renamed or moved — whether `mod` is a module or a name inside
+  the package is not looked up. `from .mod import x` does.
+- Python: when no package holds both files after a move, a relative import
+  becomes an absolute one. Its name starts at the outermost directory with an
+  `__init__.py`, or at the working directory when there is none. An import that
+  no name can express any more (`my-dir/`) stays, with a warning.
+- TS/JS: path aliases (`@/x`) and paths outside of `import`, `export … from`
+  and `require()` (`jest.mock("./x")`, `new URL("./x", …)`) are not rewritten.
 - No AST/treesitter parsing — matching is pattern-based, so requires/imports
   split across multiple lines or built from string concatenation aren't
   recognized.

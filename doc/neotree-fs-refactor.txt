@@ -134,11 +134,15 @@ way), and the plugin's enabled/disabled state.
   • Only `require()`/`import` statements are rewritten — a later reference
     to the same module via a bound local name (e.g. Python's
     `pkg.util.shared.greet()` after `import pkg.util.shared`) is not.
-  • Directory renames cascade to nested Lua `require()` references
-    (`testfs.rem` → `testfs.remolus` also updates `testfs.rem.da`), but this
-    cascading currently only applies to Lua; a renamed Python package or
-    TS/JS folder only updates references to files renamed directly, not a
-    whole subtree in one pass.
+  • Python: `from . import mod` and `from pkg import mod` do not follow when
+    `mod` itself is renamed or moved; `from .mod import x` does.
+  • Python: when no package holds both files after a move, a relative import
+    becomes an absolute one, named from the outermost directory with an
+    `__init__.py`, or from the working directory when there is none. An import
+    that no name can express any more (`my-dir/`) stays, with a warning.
+  • TS/JS: path aliases (`@/x`) and paths outside of `import`, `export … from`
+    and `require()` (`jest.mock("./x")`, `new URL("./x", …)`) are not
+    rewritten.
   • No AST/treesitter parsing — matching is pattern-based, so requires/imports
     split across multiple lines or built from string concatenation aren't
     recognized.

@@ -256,6 +256,37 @@ local function relpath(from_dir, target_path)
   return #parts > 0 and table.concat(parts, "/") or "."
 end
 
+--- relpath() between two absolute paths, nil when they are on different drives.
+---@param from_dir string
+---@param target_path string
+---@return string|nil
+function M.relpath(from_dir, target_path)
+  local from, to = M.normalize(from_dir):match("^%a:"), M.normalize(target_path):match("^%a:")
+  if from ~= to then
+    return nil
+  end
+  return relpath(from_dir, target_path)
+end
+
+--- The path a relative path leads to. Only as text: nothing has to be there.
+---@param dir string Absolute directory
+---@param rel string With "/" as separator: "../foo", ".", "./foo/"
+---@return string|nil path nil when it leads out of the file system
+function M.resolve(dir, rel)
+  local parts = vim.split(M.normalize(dir), "/", { plain = true })
+  for part in rel:gmatch("[^/]+") do
+    if part == ".." then
+      if #parts <= 1 then
+        return nil
+      end
+      parts[#parts] = nil
+    elseif part ~= "." then
+      parts[#parts + 1] = part
+    end
+  end
+  return table.concat(parts, "/")
+end
+
 --- Like M.to_relative_import, but with the file written out: extension and
 --- "index" stay.
 ---@param target_path string
