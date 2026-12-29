@@ -4,6 +4,10 @@
 --- A rename that comes in while the preview of an earlier one waits for its
 --- answer waits, too. Its own preview is worked out only then: it depends on
 --- what the earlier one changed ("a" -> "b", then "b" -> "c").
+---
+--- All of them wait while another plugin asks in a float: Neo-tree does so when
+--- the moved file has unsaved changes ("Save under new name?"). Its input goes
+--- away as soon as it loses the focus, unanswered, and the preview with it.
 
 local refactor = require("neotree-fs-refactor.core.refactor")
 local preview = require("neotree-fs-refactor.ui.preview")
@@ -12,16 +16,37 @@ local notify = require("neotree-fs-refactor.utils.notify")
 
 local M = {}
 
+local api = vim.api
+
 ---@type (fun(done: fun()))[]
 local waiting = {}
 local busy = false
 
+---The window of an input that has the focus
+---@return integer|nil win
+local function open_input()
+  local win = api.nvim_get_current_win()
+  if vim.bo.buftype == "prompt" and api.nvim_win_get_config(win).relative ~= "" then
+    return win
+  end
+end
+
 local function next_job()
-  while not busy do
-    local job = table.remove(waiting, 1)
-    if not job then
+  while not busy and #waiting > 0 do
+    local input = open_input()
+    if input then
+      api.nvim_create_autocmd("WinClosed", {
+        group = api.nvim_create_augroup("neotree-fs-refactor.request", { clear = true }),
+        pattern = tostring(input),
+        once = true,
+        callback = function()
+          -- Not from in here: the window is still there
+          vim.schedule(next_job)
+        end,
+      })
       return
     end
+    local job = table.remove(waiting, 1)
     busy = true
     local finished = false
     local function done()

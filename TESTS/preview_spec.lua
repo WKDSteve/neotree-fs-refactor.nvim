@@ -233,6 +233,38 @@ describe("preview", function()
     package.loaded["neo-tree.events"] = nil
   end)
 
+  it("waits until an input that has the focus is answered", function()
+    local dir = F.project({ ["lua/a/b.lua"] = "", ["x.lua"] = REF })
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.bo[buf].buftype = "prompt"
+    local input = vim.api.nvim_open_win(buf, true, { relative = "editor", row = 1, col = 1, width = 20, height = 1 })
+    rename("lua/a/b.lua", "lua/a/c.lua")
+    vim.wait(50)
+    assert.equals(input, vim.api.nvim_get_current_win())
+    assert.equals(input, preview())
+
+    vim.api.nvim_win_close(input, true)
+    wait_for(function()
+      return shown():find('+ require("a.c")', 1, true) ~= nil
+    end)
+    press("Y")
+    wait_for(function()
+      return F.read(dir .. "/x.lua") == NEW
+    end)
+  end)
+
+  it("drops what waits for an input when everything is cancelled", function()
+    F.project({ ["lua/a/b.lua"] = "", ["x.lua"] = REF })
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.bo[buf].buftype = "prompt"
+    local input = vim.api.nvim_open_win(buf, true, { relative = "editor", row = 1, col = 1, width = 20, height = 1 })
+    rename("lua/a/b.lua", "lua/a/c.lua")
+    request.cancel_all()
+    vim.api.nvim_win_close(input, true)
+    vim.wait(50)
+    assert.is_nil(preview())
+  end)
+
   it("shows the part that changes of a very long line", function()
     local dir = F.project({ ["lua/a/b.lua"] = "", ["x.lua"] = ("ä"):rep(5000) .. ' require("a.b") ' .. ("ö"):rep(5000) })
     rename("lua/a/b.lua", "lua/a/c.lua")
