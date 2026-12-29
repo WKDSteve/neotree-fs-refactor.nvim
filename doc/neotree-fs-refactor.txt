@@ -22,6 +22,9 @@ neotree-fs-refactor.nvim listens to Neo-tree's file rename/move events and
 rewrites `require()`/`import` references to the moved path across your open
 buffers and project files — for Lua, Python, TypeScript, and JavaScript.
 
+This plugin is no longer developed. Its successor is filetree.nvim:
+https://github.com/WKDSteve/filetree.nvim
+
   Minimal setup: >lua
     require("neotree-fs-refactor").setup()
 <

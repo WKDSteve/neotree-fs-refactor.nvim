@@ -6,9 +6,19 @@
 
 ![Neovim](https://img.shields.io/badge/Neovim-0.10%2B-brightgreen?logo=neovim&logoColor=white)
 ![Lua](https://img.shields.io/badge/Lua-5.1%2FLuaJIT-blue?logo=lua)
-![Status](https://img.shields.io/badge/status-alpha-orange)
+![Status](https://img.shields.io/badge/status-unmaintained-lightgrey)
 
-> **Pairs well with [filetree.nvim](https://github.com/StefanBartl/filetree.nvim)** — filetree.nvim covers the general file-tree UX (picker, marks, batch rename, and more) across any tree plugin; this plugin adds the one thing it doesn't do: keeping `require()`/`import` statements correct when you rename or move a file.
+> [!IMPORTANT]
+> **This plugin is no longer developed. Its successor is
+> [filetree.nvim](https://github.com/WKDSteve/filetree.nvim)**, which updates
+> references itself when you rename, move or delete a file, with its own tree
+> or on top of Neo-tree and others (see
+> [References](https://github.com/WKDSteve/filetree.nvim/blob/main/docs/FEATURES/FILEOPS.md#references)).
+>
+> When you switch: TypeScript/JavaScript is off there by default
+> (`refs = { providers = { ts_js = true } }`). As of December 2026 it does not
+> yet rewrite the relative imports *inside* a moved TS/JS or Python file, nor
+> `from . import mod` when `mod` itself is renamed.
 
 Automatic `require()`/`import` reference updates for Neo-tree file operations.
 Rename or move a file/directory in Neo-tree, and every reference to it
@@ -112,8 +122,10 @@ Rename or move a file/directory in Neo-tree. The plugin:
    changed since the preview is not overwritten: its file is left out and named.
 
 The file itself is renamed by Neo-tree before the question; cancelling does not
-undo that. Several renames in a row are asked about one after the other. Without
-a UI (`nvim --headless`) nothing is changed unless `confirm = false`.
+undo that. Several renames in a row are asked about one after the other, and the
+question waits while Neo-tree asks one of its own (a moved file with unsaved
+changes). Without a UI (`nvim --headless`) nothing is changed unless
+`confirm = false`.
 
 Deleting a file instead prints a warning listing any file that still
 references it, so you know what to go fix.
